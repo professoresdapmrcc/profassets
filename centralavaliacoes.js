@@ -339,6 +339,7 @@
     const deadline = deadlineFor(kind);
     return Boolean(deadline && Date.now() > deadline.getTime());
   };
+  const canEditSentPromotion = () => cycleOpen() && !deadlinePassed('promotion');
   const submittedAfterDeadline = (vote, kind) => {
     const deadline = deadlineFor(kind);
     const submittedAt = docTime(vote?.finalizadoEm || vote?.atualizadoEm || vote?.timestamp || vote?.Timestamp);
@@ -974,7 +975,7 @@ Todos os estagiários e conselheiros têm a obrigação de realizar a avaliaçã
     const profile = memberProfile(item);
     const vote = ownPromotionVote(item) || {};
     const local = readLocalDrafts()['promotion:' + item.cargo + ':' + item.nick];
-    const draft = local?.draft ? { veredito: local.draft.veredito, dissertacao: local.draft.comentario } : vote.rascunho || {};
+    const draft = sent(vote) ? {} : local?.draft ? { veredito: local.draft.veredito, dissertacao: local.draft.comentario } : vote.rascunho || {};
     const verdict = clean(draft.veredito ?? vote.veredito);
     const comment = clean(draft.dissertacao ?? vote.dissertacao);
     const votes = promotionVotesFor(item);
@@ -1036,14 +1037,24 @@ Todos os estagiários e conselheiros têm a obrigação de realizar a avaliaçã
       performanceNode.append(refresh);
     }
     const form = document.getElementById('nca-evaluation-form');
-    form.querySelector('.nca-editor-actions')?.insertAdjacentHTML('beforebegin', deadlineNotice('promotion'));
-    if (sent(ownPromotionVote(item))) form.querySelectorAll('input, textarea, button[type="submit"]').forEach(field => { field.disabled = true; });
+    const submitted = sent(ownPromotionVote(item));
+    form.querySelector('.nca-editor-actions')?.insertAdjacentHTML('beforebegin', submitted && !canEditSentPromotion()
+      ? '<p class="nca-deadline-notice">O prazo de atualização terminou. Seu voto enviado está preservado.</p>'
+      : deadlineNotice('promotion'));
+    if (submitted && !canEditSentPromotion()) {
+      form.querySelectorAll('input, textarea, button[type="submit"]').forEach(field => { field.disabled = true; });
+      setSaveLabel('Prazo encerrado. A avaliação enviada está disponível somente para consulta.', 'fa-lock');
+    }
     form.addEventListener('input', () => {
       document.getElementById('nca-count').textContent = document.getElementById('nca-comment').value.length;
-      scheduleDraft('promotion', item);
+      if (submitted) setSaveLabel('Alterações não salvas. Clique em Atualizar avaliação para confirmar.', 'fa-pen');
+      else scheduleDraft('promotion', item);
     });
-    form.onsubmit = async event => { event.preventDefault(); await saveDraft('promotion', item); };
-    form.querySelector('[type=submit]').textContent = 'Salvar rascunho';
+    if (submitted) form.onsubmit = event => submitPromotion(event, item);
+    else {
+      form.onsubmit = async event => { event.preventDefault(); await saveDraft('promotion', item); };
+      form.querySelector('[type=submit]').textContent = 'Salvar rascunho';
+    }
   }
 
   async function renderPromotions() {
@@ -1178,7 +1189,9 @@ Todos os estagiários e conselheiros têm a obrigação de realizar a avaliaçã
     label?.setAttribute('role', 'status');
     const existingVote = effectiveVote(kind, item);
     if (sent(existingVote)) {
-      setSaveLabel('Avaliação enviada e contabilizada.', 'fa-circle-check');
+      if (kind === 'promotion' && !canEditSentPromotion()) setSaveLabel('Prazo encerrado. A avaliação enviada está disponível somente para consulta.', 'fa-lock');
+      else if (kind === 'promotion') setSaveLabel('Avaliação enviada e contabilizada. Você pode atualizar até o prazo.', 'fa-circle-check');
+      else setSaveLabel('Avaliação enviada e contabilizada.', 'fa-circle-check');
       return;
     }
     const button = document.createElement('button');
@@ -1277,6 +1290,7 @@ Todos os estagiários e conselheiros têm a obrigação de realizar a avaliaçã
     const draft = formDraft();
     if (!draft.veredito || !draft.comentario) return toast('Escolha Promover ou Manter e escreva a justificativa.', true);
     if (!cycleOpen()) return toast('O ciclo de promoções está encerrado.', true);
+    if (sent(ownPromotionVote(item)) && !canEditSentPromotion()) return toast('O prazo para atualizar esta avaliação terminou.', true);
     S.busy = true;
     try {
       await S.saveQueue;
@@ -1284,6 +1298,7 @@ Todos os estagiários e conselheiros têm a obrigação de realizar a avaliaçã
       const id = `${item.cargo}_${item.nick}_${S.nick.replace(/[^a-zA-Z0-9_]/g, '')}`;
       const ref = S.db.collection('avaliacoes_nexus').doc(id);
       const current = ownPromotionVote(item) || {};
+      if (sent(current) && !canEditSentPromotion()) throw new Error('O prazo para atualizar esta avaliação terminou.');
       const payload = { avaliador: S.nick, avaliadorCargo: S.profile.cargo, nick_avaliado: item.nick, cargo: item.cargo, ciclo_id: S.cycle?.id || '', veredito: draft.veredito, dissertacao: draft.comentario, status: 'enviado', timestamp: serverTime(), finalizadoEm: current.finalizadoEm || serverTime(), atualizadoEm: serverTime(), rascunho: firebase.firestore.FieldValue.delete(), historico: historyOf(current, ['veredito', 'dissertacao']) };
       await ref.set(payload, { merge: true });
       upsert(S.promotionVotes, id, { ...payload, finalizadoEm: current.finalizadoEm || new Date().toISOString(), timestamp: new Date().toISOString(), atualizadoEm: new Date().toISOString(), rascunho: null });
@@ -1431,6 +1446,7 @@ Todos os estagiários e conselheiros têm a obrigação de realizar a avaliaçã
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { responseLabel, leadershipData, weeklyEvolution, answered, historyOf, canReadProposalVotes, hasPromotionCandidates, promotionItems, promotionIndex, licenseHistory, licenseSummary, validateSheetMonth, latestEntryDate, performanceMonthNames, filterCareerWeeks, summarizeWeeks, consultaWeeks, currentRankingRecord, loadCurrentRanking, weekDates, weekPeriod, performancePanel, performanceWeeks, recentMetaLabel, loadPerformance, CONSULTA_SHEETS, CURRENT_RANKING_SHEETS, S, norm, plain, normalizeCargo, allowedRole, sent, key, numberLabel, percentLabel, bestWeekLabel };
     module.exports.writePromotionBackup = writePromotionBackup;
+    module.exports.canEditSentPromotion = canEditSentPromotion;
   } else {
     root = document.getElementById('app') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'app' }));
     init();

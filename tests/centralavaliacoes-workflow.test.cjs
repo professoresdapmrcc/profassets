@@ -47,6 +47,20 @@ test('history keeps prior sent verdict and date without mutating previous histor
   assert.deepEqual(app.historyOf({ status: 'rascunho' }, ['veredito']), []);
 });
 
+test('submitted promotion votes remain editable only while the promotion deadline is open', () => {
+  const previousCycle = app.S.cycle;
+  try {
+    app.S.cycle = { status: 'aberto', prazoPromocoes: '2100-01-01T00:00:00Z' };
+    assert.equal(app.canEditSentPromotion(), true);
+    app.S.cycle.prazoPromocoes = '2000-01-01T00:00:00Z';
+    assert.equal(app.canEditSentPromotion(), false);
+    app.S.cycle = { status: 'encerrado', prazoPromocoes: '2100-01-01T00:00:00Z' };
+    assert.equal(app.canEditSentPromotion(), false);
+  } finally {
+    app.S.cycle = previousCycle;
+  }
+});
+
 test('weekly evolution compares chronological periods and preserves zero results', () => {
   const html = app.weeklyEvolution([
     { data: '06 SET 2026 A 12 SET 2026', metaValue: 100, aulasAplicadas: 2 },
