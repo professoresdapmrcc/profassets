@@ -252,6 +252,14 @@
     if (value || row.length) { row.push(value.trim()); if (row.some(Boolean)) rows.push(row); }
     return rows;
   };
+  function performanceLayout(csv) {
+    const rows = parseCsv(csv);
+    const headerIndex = rows.findIndex(row => row.some(cell => /nick/i.test(cell)) && row.some(cell => plain(cell) === 'status'));
+    const header = rows[headerIndex] || [];
+    const periods = rows.slice(0, headerIndex).reverse().find(row => row.some(cell => weekDates({ data: cell }).end)) || [];
+    const periodAt = index => weekDates({ data: header[index] }).end ? header[index] : periods[index];
+    return { rows, headerIndex, header, periodAt };
+  }
   function currentRankingRecord(csv, config, nick) {
     const rows = parseCsv(csv);
     const headerIndex = rows.findIndex(row => row.some(cell => plain(cell) === 'nick') || row.some(cell => plain(cell).includes('ranking nick')));
@@ -306,12 +314,12 @@
     }
   }
   const consultaWeeks = (csv, config, nick) => {
-    const rows = parseCsv(csv); const header = rows[0] || [];
-    const starts = header.map((cell, index) => ({ cell, index })).filter(({ cell, index }) => /nick/i.test(cell) && plain(header[index + 1] || '') === plain(config.metrics[0]));
+    const { rows, headerIndex, header, periodAt } = performanceLayout(csv);
+    const starts = header.map((cell, index) => ({ cell, index })).filter(({ cell, index }) => /nick/i.test(cell) && plain(header[index + config.metrics.length + 2] || '') === 'status');
     return starts.flatMap(({ cell, index }) => {
-      const label = clean(cell.replace(/nick/gi, '').replace(/\s+/g, ' '), 'Semana');
+      const label = clean(String(periodAt(index) || '').replace(/nick/gi, '').replace(/\s+/g, ' '), 'Semana');
       const totalIndex = index + 1 + config.metrics.length;
-      const row = rows.slice(1).find(values => norm(values[index]) === norm(nick));
+      const row = rows.slice(headerIndex + 1).find(values => norm(values[index]) === norm(nick));
       if (!row) return [];
       const metrics = config.metrics.map((metric, metricIndex) => sheetNumber(row[index + 1 + metricIndex]));
       const total = String(row[totalIndex] ?? '').trim();
@@ -697,11 +705,17 @@
       catch (error) { toast(error.message, true); }
     });
     document.getElementById('nca-copy-report')?.addEventListener('click', () => {
+      const transitions = {
+        professor: 'Professor(a) > Coordenador(a)',
+        coordenador: 'Coordenador(a) > Graduador(a)',
+        graduador: 'Graduador(a) > Estagiário(a)',
+      };
       const sections = PROMOTION_RANKS.map(rank => {
         const promoted = managementResults(rank).filter(row => row.verdict === 'Promovido').map(row => row.nick);
-        return promoted.length ? '*' + cargoLabel(rank) + '*\n' + promoted.join('\n') : '';
+        return promoted.length ? '*' + transitions[rank] + '*\n\n' + promoted.join('\n') : '';
       }).filter(Boolean);
-      managementCopy('*Promovidos da semana #PROF - ' + new Date().toLocaleDateString('pt-BR') + '*\n\n' + (sections.join('\n\n') || 'Nenhum membro promovido.'));
+      const date = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+      managementCopy('*Promovidos da semana #PROF - ' + date + '*\n\n' + (sections.join('\n\n') || 'Nenhum membro promovido.'));
     });
     document.getElementById('nca-export-votes')?.addEventListener('click', () => {
       const cell = value => '"' + String(value ?? '').replace(/^[=+@-]/, "'$&").replace(/"/g, '""') + '"';
@@ -893,8 +907,8 @@ Todos os estagiários e conselheiros têm a obrigação de realizar a avaliaçã
 
   const sheetCache = new Map();
   function validateSheetMonth(csv, month) {
-    const header = parseCsv(csv)[0] || [];
-    const periods = header.filter(cell => /nick/i.test(cell)).map(cell => weekDates({ data: cell }));
+    const { header, periodAt } = performanceLayout(csv);
+    const periods = header.map((cell, index) => /nick/i.test(cell) ? weekDates({ data: periodAt(index) }) : null).filter(Boolean);
     const monthIndex = CONSULTA_MONTHS.indexOf(month);
     if (!periods.some(({ start, end }) => start && end && (start.getUTCMonth() === monthIndex || end.getUTCMonth() === monthIndex))) {
       throw new Error('A aba ' + month + ' não foi encontrada ou retornou outro período.');
@@ -912,7 +926,7 @@ Todos os estagiários e conselheiros têm a obrigação de realizar a avaliaçã
         const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
         if (!response.ok) throw new Error('Planilha indisponível');
         const csv = await response.text();
-        if (!parseCsv(csv)[0]?.some(cell => /nick/i.test(cell))) throw new Error('A aba não retornou uma planilha de desempenho');
+        if (!performanceLayout(csv).header.some(cell => /nick/i.test(cell))) throw new Error('A aba não retornou uma planilha de desempenho');
         validateSheetMonth(csv, month);
         return csv;
       } finally { clearTimeout(timeout); }

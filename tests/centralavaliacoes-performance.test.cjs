@@ -43,6 +43,28 @@ test('matches punctuation in nickname and distinguishes zero from blank', () => 
   assert.equal(missing[0].metaValue, null);
 });
 
+test('reads the November layout with periods above the headers and blank metric labels', () => {
+  const period = Array(19).fill('');
+  period[1] = 'Período 1 • 01 Nov. 2026 a 07 Nov. 2026';
+  period[10] = 'Período 2 • 08 Nov. 2026 a 14 Nov. 2026';
+  const header = Array(19).fill('');
+  header[1] = header[10] = 'NICK';
+  header[7] = header[16] = 'STATUS';
+  header[8] = header[17] = 'MOTIVO';
+  const member = Array(19).fill('');
+  member.splice(1, 8, 'Membro', '1', '2', '3', '4', '1005%', 'EXCELENTE', '');
+  member.splice(10, 8, 'Membro', '0', '1', '0', '0', '50%', 'REGULAR', '');
+  const input = [['Consulta de Desempenho\nNovo modelo'], period, header, member]
+    .map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n');
+  assert.doesNotThrow(() => app.validateSheetMonth(input, 'Novembro'));
+  assert.throws(() => app.validateSheetMonth(input, 'Outubro'), /outro período/);
+  const weeks = app.consultaWeeks(input, app.CONSULTA_SHEETS.professor, 'Membro');
+  assert.equal(weeks.length, 2);
+  assert.equal(weeks[0].metaValue, 1005);
+  assert.deepEqual(weeks[0].metrics, [1, 2, 3, 4]);
+  assert.equal(weeks[1].aulasAplicadas, 1);
+});
+
 test('computes totals and best week from filtered weekly values only', () => {
   const weeks = [week('20 SET 2026 A 26 SET 2026', 1575, 12), week('27 SET 2026 A 03 OUT 2026', 250, 3)];
   const result = app.summarizeWeeks(weeks, 'professor');
