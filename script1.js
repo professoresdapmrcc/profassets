@@ -430,14 +430,149 @@
         });
     };
 
-    const interceptSpecialRequest = (formId, handler) => {
+    const EXIT_SHEETS_API_KEY = 'AIzaSyBQhWdy4iyFCk9Lh89x8weSIyl0knXgA34';
+    const EXIT_SUBGROUPS = {
+        cdc: {
+            name: 'Comissão de Desenvolvimento Cultural',
+            sheetId: '1BJwyIbKfLl8arTIsA4vxtBvHlvx05HPG6VmauBBxlPo',
+            range: 'Listagem!B16:C',
+            roles: /^(Diretor|Vice-diretor|Secretário|Docente|Promotor)(?:\b|$)/i
+        },
+        spp: {
+            name: 'Serviço de Proteção dos Professores',
+            sheetId: '1kFnRqlQ-8Bzlv578t9uC_T0C74jjsK3nbzBgRFTlAJM',
+            range: 'Gerador!B16:C',
+            roles: /^(Comandante|Subcomandante|Perito\/a|Analista)(?:\b|$)/i
+        },
+        da: {
+            name: 'Departamento de Aplicação',
+            sheetId: '1zksr3s1X3-JYTTnVEN8qzgJvZhHjxcUH0SF2lwpzjCk',
+            range: 'Listagem!B15:C',
+            roles: /^(Intendente|Vice-Intendente|Fiscal|Aplicador)(?:\b|$)/i
+        }
+    };
+    const exitNickKey = value => String(value || '').trim().normalize('NFC').toLocaleLowerCase('pt-BR');
+
+    async function findExitSubgroups(nick) {
+        const key = exitNickKey(nick);
+        if (!key) return [];
+        const results = await Promise.all(Object.entries(EXIT_SUBGROUPS).map(async ([group, config]) => {
+            const url = `https://sheets.googleapis.com/v4/spreadsheets/${config.sheetId}/values/${encodeURIComponent(config.range)}?key=${EXIT_SHEETS_API_KEY}`;
+            const response = await fetch(url, { cache: 'no-store' });
+            if (!response.ok) throw new Error(`A lista do ${group.toUpperCase()} respondeu com HTTP ${response.status}.`);
+            const data = await response.json();
+            if (!Array.isArray(data.values) || !data.values.some(row => config.roles.test(String(row[0] || '').trim()))) {
+                throw new Error(`A lista do ${group.toUpperCase()} não retornou membros válidos.`);
+            }
+            const member = data.values.find(row => config.roles.test(String(row[0] || '').trim()) && exitNickKey(row[1]) === key);
+            return member ? { group, name: config.name, role: String(member[0]).trim() } : null;
+        }));
+        return results.filter(Boolean);
+    }
+
+    function buildSubgroupExitBBCode(form, membership) {
+        const { group, role } = membership;
+        const color = CONFIG.subgroups[group].color;
+        const nick = valueOf(form, 'nick_sai');
+        const permission = valueOf(form, 'perm_sai');
+        const field = (label, value) => `[color=${color}][b]${label}[/b][/color]: ${value}\n`;
+        return `[font=Poppins][center][table style="border-color: black; border-radius: 10px; overflow: hidden; width: auto;" bgcolor="${color}"][tr][td][size=16][center][color=#ffffff][b]SAÍDA[/b][/color][/center][/size][/td][/tr][/table][/center]\n[size=13][left]`
+            + field('Nickname(s)', nick)
+            + field('Cargo', role)
+            + field('Motivo', 'Saída da companhia')
+            + field('Permissão', permission)
+            + field('Data', new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date()))
+            + '[/size][/font][/left]';
+    }
+
+    const exitForm = document.querySelector('#form6 form');
+    const exitNickInput = exitForm?.querySelector('[name="nick_sai"]');
+    if (exitForm && exitNickInput) {
+        const membershipStatus = document.createElement('div');
+        membershipStatus.id = 'exit-subgroups-status';
+        membershipStatus.className = 'rounded-xl border border-brand-border px-4 py-3 text-sm text-brand-textMuted';
+        membershipStatus.setAttribute('role', 'status');
+        membershipStatus.setAttribute('aria-live', 'polite');
+        membershipStatus.hidden = true;
+        exitNickInput.insertAdjacentElement('afterend', membershipStatus);
+        let lookupTimer;
+        let lookupVersion = 0;
+        const showMemberships = memberships => {
+            membershipStatus.textContent = memberships.length
+                ? `Este membro faz parte de: ${memberships.map(item => `${item.group.toUpperCase()} (${item.role})`).join(', ')}.`
+                : 'Este membro não consta nas listas dos três subgrupos.';
+        };
+        exitNickInput.addEventListener('input', () => {
+            clearTimeout(lookupTimer);
+            const version = ++lookupVersion;
+            const nick = exitNickInput.value.trim();
+            membershipStatus.hidden = !nick;
+            if (!nick) return;
+            membershipStatus.textContent = 'Consultando as listas dos subgrupos…';
+            lookupTimer = setTimeout(async () => {
+                try {
+                    const memberships = await findExitSubgroups(nick);
+                    if (version === lookupVersion) showMemberships(memberships);
+                } catch (error) {
+                    if (version === lookupVersion) membershipStatus.textContent = 'Não foi possível consultar os subgrupos. Tente novamente antes de enviar.';
+                    console.error('Falha ao consultar subgrupos:', error);
+                }
+            }, 350);
+        });
+
+        interceptSpecialRequest('form6', async form => {
+            if (!validateForm($(form))) {
+                showCustomModal('Atenção!', 'Por favor, preencha todos os campos obrigatórios.', { icon: 'warning' });
+                return;
+            }
+            const nick = valueOf(form, 'nick_sai');
+            clearTimeout(lookupTimer);
+            const version = ++lookupVersion;
+            setSubmitButtonLoading(form);
+            membershipStatus.hidden = false;
+            membershipStatus.textContent = 'Confirmando os subgrupos antes do envio…';
+            let submissionStarted = false;
+            try {
+                const memberships = await findExitSubgroups(nick);
+                if (version !== lookupVersion || nick !== valueOf(form, 'nick_sai')) {
+                    throw new Error('O nickname mudou durante a consulta. Confira e envie novamente.');
+                }
+                showMemberships(memberships);
+                const posts = [
+                    { topic: CONFIG.mainTopicId, message: buildForForm('form6', form), name: 'Companhia dos Professores' },
+                    ...memberships.map(item => ({
+                        topic: CONFIG.subgroups[item.group].topicId,
+                        message: buildSubgroupExitBBCode(form, item),
+                        name: item.group.toUpperCase()
+                    }))
+                ];
+                if (!submitToAPI('form6', 'https://api.apispreadsheets.com/data/S8pqWcmccOyEJRDO/')) {
+                    resetActiveSubmitButton();
+                    return;
+                }
+                submissionStarted = true;
+                queueAppsScriptSubmission(form, { forumPosts: posts });
+                processarFirebaseForm6();
+                postWithDelay(posts);
+            } catch (error) {
+                resetActiveSubmitButton();
+                membershipStatus.textContent = submissionStarted
+                    ? 'O envio foi iniciado, mas houve uma falha. Verifique os destinos antes de tentar novamente.'
+                    : 'Não foi possível confirmar os subgrupos. Nenhum requerimento foi enviado.';
+                showCustomModal(submissionStarted ? 'Falha no envio' : 'Consulta indisponível', error.message || 'Tente novamente em alguns instantes.', { icon: 'error' });
+            }
+        });
+    }
+
+    function interceptSpecialRequest(formId, handler) {
         const form = document.querySelector(`#${formId} form`);
         form?.addEventListener('submit', (event) => {
+            if (formId === 'form6' && isDraftModeActive(formId)) return;
             event.preventDefault();
             event.stopImmediatePropagation();
             handler(form);
         }, true);
-    };
+    }
 
     interceptSpecialRequest('form3', (form) => {
         if (!validateForm($(form))) {

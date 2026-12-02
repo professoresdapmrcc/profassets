@@ -1300,7 +1300,11 @@ Leia as documentações que regem a companhia [url=https://sites.google.com/view
                     forumCountdownTimer = null;
                     resetActiveSubmitButton();
                     console.error(`❌ Erro ao postar em ${post.name}:`, error);
-                    showCustomModal("Erro!", `Falha ao postar em ${post.name}! Tente novamente.`, { icon: 'error' });
+                    const alreadySent = posts.slice(0, index).map(item => item.name);
+                    const details = alreadySent.length
+                        ? `Já foi publicado em ${alreadySent.join(', ')}. Confira o tópico de ${post.name} antes de tentar novamente para evitar publicações duplicadas.`
+                        : 'Nenhum destino anterior foi publicado. Confira o tópico antes de tentar novamente.';
+                    showCustomModal('Falha na postagem', `Falha ao postar em ${post.name}. ${details}`, { icon: 'error' });
                 });
         }
 
