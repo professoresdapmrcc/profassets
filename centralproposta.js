@@ -127,7 +127,6 @@
       if(isNaN(d)) return 'Data indisponível';
       return new Intl.DateTimeFormat('pt-BR', time ? {timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'} : {timeZone:'America/Sao_Paulo',day:'2-digit',month:'short',year:'numeric'}).format(d);
   }
-  function friday(){ return new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',weekday:'long'}).format(new Date()).toLowerCase().startsWith('sexta'); }
   function cycleId(){ return `ciclo_${Date.now()}_${clean(state.auth.currentUser?.uid).slice(0,6)||'forum'}`; }
 
   function saoPauloParts(value=new Date()){
@@ -170,6 +169,12 @@
 
   function cycleWeek(cycle){
       return proposalWeek(cycle?.semanaEnvioInicio || cycle?.inicioIso || new Date());
+  }
+
+  function cycleClosingOpensAt(cycle){
+      const start=saoPauloParts(cycleWeek(cycle).start);
+      const monday=new Date(Date.UTC(start.year,start.month-1,start.day+10));
+      return saoPauloMidnight(monday.getUTCFullYear(),monday.getUTCMonth()+1,monday.getUTCDate());
   }
 
   function weekFields(week){
@@ -288,6 +293,9 @@
       if(!state.cycle){ $('cycle-label').textContent='Preparando…'; return; }
       const week=cycleWeek(state.cycle), lastMoment=new Date(week.end.getTime()-1000);
       $('cycle-label').textContent=`${formatDate(week.start)} → ${formatDate(lastMoment)}`;
+      const button=$('close-cycle'), opensAt=cycleClosingOpensAt(state.cycle);
+      button.disabled=state.busy || Date.now()<opensAt.getTime();
+      button.title=button.disabled && !state.busy ? `Disponível a partir de ${formatDate(opensAt)}` : '';
   }
 
   // ==========================================
@@ -1051,6 +1059,8 @@
           const ref=currentCycle(), s=await tx.get(ref);
           if(!s.exists||s.data().status!=='aberto') throw Error('Ciclo não está aberto.');
           const old=s.data(), oldWeek=cycleWeek(old), nextWeek=weekAfter(oldWeek.start), fields=weekFields(nextWeek), id=cycleId(), now=new Date().toISOString();
+          const opensAt=cycleClosingOpensAt(old);
+          if(Date.now()<opensAt.getTime()) throw Error(`Este ciclo só pode ser encerrado a partir de ${formatDate(opensAt)}.`);
           const next={id,status:'aberto',inicioEm:ts(),inicioIso:now,previsaoFimIso:nextWeek.end.toISOString(),...fields,abertoPor:state.nick,abertoPorUid:state.auth.currentUser.uid,atualizadoEm:ts()};
           const closing={...old,status:'fechando',fechadoEm:ts(),fechadoIso:now,fechadoPor:state.nick,fechadoPorUid:state.auth.currentUser.uid,advertenciasAlvos:warningTargets};
           if(attachment) closing.advertenciaAnexo=attachment;
@@ -1198,7 +1208,14 @@
   
   async function closeCycle(){
       if(state.busy) return;
-      const isFriday=friday();
+      if(!state.cycle){
+          toast('O ciclo atual ainda não foi carregado.','warning');
+          return;
+      }
+      if(Date.now()<cycleClosingOpensAt(state.cycle).getTime()){
+          toast(`O encerramento estará disponível a partir de ${formatDate(cycleClosingOpensAt(state.cycle))}.`,'warning');
+          return;
+      }
       state.busy=true;
       busy($('close-cycle'),true,'Conferindo…');
       try{
@@ -1220,7 +1237,6 @@
           if(!selection){ toast('Fechamento cancelado.','info'); return; }
           const warningTargets=selection.members;
           const attachment=selection.attachment;
-          if(!isFriday) toast('Fechamento extraordinário confirmado.','warning');
           busy($('close-cycle'),true,'Fechando…');
 
           const result=await switchCycle(attachment,warningTargets);
@@ -1230,6 +1246,7 @@
       }finally{
           state.busy=false;
           busy($('close-cycle'),false);
+          renderCycle();
       }
   }
   function renderRecovery(){
@@ -1301,6 +1318,7 @@
               'O Firestore não respondeu ao carregar os dados da Central.'
           );
           startLive();
+          setInterval(renderCycle,60000);
           renderAccess();
           navigate(['propostas','historico','configuracoes'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'propostas');
           allow();
