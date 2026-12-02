@@ -451,9 +451,68 @@
               const unresolved=proposalList.filter(proposal=>needsLeadershipResolution(backupResult(proposal,voteList)));
               const complete=proposalList.length>0 && unresolved.length===0 && proposalList.length===(backup.propostas||[]).length;
               const label=clean(backup.nome_backup||backup.data_formatada||backup.cicloId||backup.id);
-              return `<section class="previous-cycle-block"><div class="previous-cycle-header"><div><p class="eyebrow">Ciclo anterior</p><h3>${esc(label)}</h3><p>${unresolved.length?`${unresolved.length} proposta${unresolved.length===1?'':'s'} aguardando decisão final.`:'Todas as propostas estão resolvidas. O backup pode ser concluído.'}</p></div><div class="previous-cycle-actions"><span class="previous-cycle-status">${unresolved.length?'Pendente':'Pronto para concluir'}</span><button class="primary-button" type="button" onclick="completePreviousBackup('${esc(backup.id)}')" ${complete?'':'disabled'}><i class="ti ti-archive"></i> Gerar backup completo</button></div></div><div class="proposal-grid">${proposalList.map(proposal=>card(proposal,{backup:backup.id,votes:votesFor(proposal,voteList),pendingCycle:true})).join('')}</div></section>`;
+              const pendingBackupId=`${backup.id}_pendentes`;
+              const pendingButton=unresolved.length ? `<button class="secondary-button" type="button" onclick="backupPendingOnly('${esc(backup.id)}',this)"><i class="ti ti-archive"></i> ${state.backups.has(pendingBackupId)?'Atualizar':'Salvar'} backup das pendentes</button>` : '';
+              return `<section class="previous-cycle-block"><div class="previous-cycle-header"><div><p class="eyebrow">Ciclo anterior</p><h3>${esc(label)}</h3><p>${unresolved.length?`${unresolved.length} proposta${unresolved.length===1?'':'s'} aguardando decisão final.`:'Todas as propostas estão resolvidas. O backup pode ser concluído.'}</p></div><div class="previous-cycle-actions"><span class="previous-cycle-status">${unresolved.length?'Pendente':'Pronto para concluir'}</span>${pendingButton}<button class="primary-button" type="button" onclick="completePreviousBackup('${esc(backup.id)}')" ${complete?'':'disabled'}><i class="ti ti-archive"></i> Gerar backup completo</button></div></div><div class="proposal-grid">${proposalList.map(proposal=>card(proposal,{backup:backup.id,votes:votesFor(proposal,voteList),pendingCycle:true})).join('')}</div></section>`;
           }).join('');
   }
+
+  function pendingBackupContents(backup){
+      const voteList=Array.isArray(backup.votos)?backup.votos:[];
+      const pending=(Array.isArray(backup.propostas)?backup.propostas:[])
+          .filter(proposal=>needsLeadershipResolution(backupResult(proposal,voteList)));
+      const orders=new Set(pending.map(orderOf));
+      return {pending,votes:voteList.filter(vote=>orders.has(voteOrder(vote)))};
+  }
+
+  window.backupPendingOnly=async function(backupId,button){
+      if(state.busy) return;
+      const source=state.backups.get(backupId);
+      if(!source || source.backupCompleto!==false) return toast('O ciclo pendente não está mais disponível. Atualize a página.','warning');
+      if(!pendingBackupContents(source).pending.length) return toast('Não há propostas pendentes para salvar.','info');
+      state.busy=true;
+      busy(button,true,'Salvando…');
+      try{
+          const confirmed=await ask('Salvar somente as pendentes?','Uma cópia separada das propostas sem decisão final e dos seus pareceres ficará no Histórico. O ciclo original continuará em andamento.','Salvar pendentes',false);
+          if(!confirmed) return;
+          const sourceRef=backups().doc(backupId), copyRef=backups().doc(`${backupId}_pendentes`);
+          let count=0;
+          await state.db.runTransaction(async tx=>{
+              const sourceSnap=await tx.get(sourceRef), copySnap=await tx.get(copyRef);
+              if(!sourceSnap.exists || sourceSnap.data().backupCompleto!==false) throw Error('O ciclo já foi concluído ou não existe mais.');
+              const original=sourceSnap.data(), {pending,votes:pendingVotes}=pendingBackupContents(original);
+              if(!pending.length) throw Error('Não há mais propostas pendentes neste ciclo.');
+              const now=new Date().toISOString();
+              const numbers=pending.map(orderOf).filter(Number.isFinite);
+              count=pending.length;
+              tx.set(copyRef,{
+                  tipoBackup:'pendentes',
+                  origemBackupId:backupId,
+                  cicloId:clean(original.cicloId||backupId),
+                  nome_backup:`Pendentes · ${numbers.length?`Nº ${Math.min(...numbers)} a ${Math.max(...numbers)}`:clean(original.nome_backup||backupId)}`,
+                  data_formatada:formatDate(new Date()),
+                  timestamp:now,
+                  propostas:pending,
+                  votos:pendingVotes,
+                  quantidadePropostas:pending.length,
+                  quantidadeVotos:pendingVotes.length,
+                  propostasPendentes:pending.map(orderOf),
+                  backupCompleto:true,
+                  statusBackup:'copia_pendentes',
+                  atualizadoEm:ts(),
+                  atualizadoPor:state.nick,
+                  ...(copySnap.exists?{}:{criadoEm:ts(),criadoPor:state.nick})
+              },{merge:true});
+          });
+          toast(`Backup de ${count} proposta${count===1?'':'s'} pendente${count===1?'':'s'} salvo no Histórico.`,'success');
+      }catch(error){
+          console.error(error);
+          toast(error.message||'Não foi possível salvar as pendentes.','error');
+      }finally{
+          state.busy=false;
+          busy(button,false);
+      }
+  };
 
   // ==========================================
   // ADVERTÊNCIAS POR AVALIAÇÃO INCOMPLETA
