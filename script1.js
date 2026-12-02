@@ -431,6 +431,7 @@
     };
 
     const EXIT_SHEETS_API_KEY = 'AIzaSyBQhWdy4iyFCk9Lh89x8weSIyl0knXgA34';
+    const EXIT_COMPANY_SHEET_ID = '1KQXx7TFtbNzMYHzOM5LMT7Fh61hiGOKZHux4K3Q6YpM';
     const EXIT_SUBGROUPS = {
         cdc: {
             name: 'Comissão de Desenvolvimento Cultural',
@@ -455,6 +456,27 @@
         }
     };
     const exitNickKey = value => String(value || '').trim().normalize('NFC').toLocaleLowerCase('pt-BR');
+    const subgroupExitRole = value => {
+        const role = String(value || '').trim();
+        if (/^Perito\/a$/i.test(role)) return 'Perito(a)';
+        return /^(Diretor|Vice-diretor|Secretário|Promotor|Aplicador)$/i.test(role) ? `${role}(a)` : role;
+    };
+
+    async function findExitCompanyRole(nick) {
+        const key = exitNickKey(nick);
+        if (!key) return '';
+        const url = `https://sheets.googleapis.com/v4/spreadsheets/${EXIT_COMPANY_SHEET_ID}/values/${encodeURIComponent('Gerador!B4:C')}?key=${EXIT_SHEETS_API_KEY}`;
+        const response = await fetch(url, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`A lista da companhia respondeu com HTTP ${response.status}.`);
+        const data = await response.json();
+        if (!Array.isArray(data.values) || !data.values.length) throw new Error('A lista da companhia não retornou membros.');
+        const row = data.values.find(item => exitNickKey(item[1]) === key);
+        if (!row) return '';
+        const role = String(row[0] || '').trim().replace(/\(a\)/i, '');
+        if (/^Conselheiro\b/i.test(role)) return 'Conselheiro';
+        return ['Professor', 'Coordenador', 'Graduador', 'Estagiário', 'Vice-Líder', 'Líder']
+            .find(option => exitNickKey(option) === exitNickKey(role)) || '';
+    }
 
     async function findExitSubgroups(nick) {
         const key = exitNickKey(nick);
@@ -468,7 +490,7 @@
                 throw new Error(`A lista do ${group.toUpperCase()} não retornou membros válidos.`);
             }
             const member = data.values.find(row => config.roles.test(String(row[0] || '').trim()) && exitNickKey(row[1]) === key);
-            return member ? { group, name: config.name, role: String(member[0]).trim() } : null;
+            return member ? { group, name: config.name, role: subgroupExitRole(member[0]) } : null;
         }));
         const order = { da: 0, spp: 1, cdc: 2 };
         return results.filter(Boolean).sort((left, right) => order[left.group] - order[right.group]);
@@ -492,6 +514,12 @@
     const exitForm = document.querySelector('#form6 form');
     const exitNickInput = exitForm?.querySelector('[name="nick_sai"]');
     if (exitForm && exitNickInput) {
+        const exitRoleSelect = exitForm.querySelector('[name="cargo_sai"]');
+        const fillCompanyRole = role => {
+            if (!role || !exitRoleSelect || !Array.from(exitRoleSelect.options).some(option => option.value === role)) return;
+            exitRoleSelect.value = role;
+            exitRoleSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        };
         const membershipStatus = document.createElement('div');
         membershipStatus.id = 'exit-subgroups-status';
         membershipStatus.className = 'text-sm text-brand-textMain';
@@ -533,25 +561,29 @@
             const version = ++lookupVersion;
             const nick = exitNickInput.value.trim();
             membershipStatus.hidden = !nick;
+            if (exitRoleSelect) exitRoleSelect.value = '';
             if (!nick) return;
             membershipStatus.textContent = 'Consultando as listas dos subgrupos…';
             lookupTimer = setTimeout(async () => {
                 try {
-                    const memberships = await findExitSubgroups(nick);
-                    if (version === lookupVersion) showMemberships(memberships);
+                    const [memberships, companyRole] = await Promise.all([findExitSubgroups(nick), findExitCompanyRole(nick)]);
+                    if (version === lookupVersion) {
+                        fillCompanyRole(companyRole);
+                        showMemberships(memberships);
+                    }
                 } catch (error) {
-                    if (version === lookupVersion) membershipStatus.textContent = 'Não foi possível consultar os subgrupos. Tente novamente antes de enviar.';
-                    console.error('Falha ao consultar subgrupos:', error);
+                    if (version === lookupVersion) membershipStatus.textContent = 'Não foi possível consultar as listas. Tente novamente antes de enviar.';
+                    console.error('Falha ao consultar as listas da saída:', error);
                 }
             }, 350);
         });
 
         interceptSpecialRequest('form6', async form => {
-            if (!validateForm($(form))) {
+            const nick = valueOf(form, 'nick_sai');
+            if (!nick) {
                 showCustomModal('Atenção!', 'Por favor, preencha todos os campos obrigatórios.', { icon: 'warning' });
                 return;
             }
-            const nick = valueOf(form, 'nick_sai');
             clearTimeout(lookupTimer);
             const version = ++lookupVersion;
             setSubmitButtonLoading(form);
@@ -559,11 +591,17 @@
             membershipStatus.textContent = 'Confirmando os subgrupos antes do envio…';
             let submissionStarted = false;
             try {
-                const memberships = await findExitSubgroups(nick);
+                const [memberships, companyRole] = await Promise.all([findExitSubgroups(nick), findExitCompanyRole(nick)]);
                 if (version !== lookupVersion || nick !== valueOf(form, 'nick_sai')) {
                     throw new Error('O nickname mudou durante a consulta. Confira e envie novamente.');
                 }
+                fillCompanyRole(companyRole);
                 showMemberships(memberships);
+                if (!validateForm($(form))) {
+                    resetActiveSubmitButton();
+                    showCustomModal('Atenção!', 'Por favor, preencha todos os campos obrigatórios.', { icon: 'warning' });
+                    return;
+                }
                 const posts = [
                     { topic: CONFIG.mainTopicId, message: buildForForm('form6', form), name: 'Companhia dos Professores' },
                     ...memberships.map(item => ({
