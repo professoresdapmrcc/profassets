@@ -294,8 +294,9 @@
       const week=cycleWeek(state.cycle), lastMoment=new Date(week.end.getTime()-1000);
       $('cycle-label').textContent=`${formatDate(week.start)} → ${formatDate(lastMoment)}`;
       const button=$('close-cycle'), opensAt=cycleClosingOpensAt(state.cycle);
-      button.disabled=state.busy || Date.now()<opensAt.getTime();
-      button.title=button.disabled && !state.busy ? `Disponível a partir de ${formatDate(opensAt)}` : '';
+      button.disabled=state.busy || Boolean(state.pending) || Date.now()<opensAt.getTime();
+      button.title=state.pending ? 'Conclua o backup pendente antes de encerrar outro ciclo.'
+          : button.disabled && !state.busy ? `Disponível a partir de ${formatDate(opensAt)}` : '';
   }
 
   // ==========================================
@@ -334,7 +335,7 @@
             renderAccess();
         }, liveError),
         cycles().where('status','in',['fechando','erro']).onSnapshot(s => {
-            const d = s.docs[0]; state.pending = d ? {...d.data(),id:d.id} : null; renderRecovery();
+            const d = s.docs[0]; state.pending = d ? {...d.data(),id:d.id} : null; renderRecovery(); renderCycle();
         }, liveError),
         backups().orderBy('timestamp','desc').onSnapshot(s => {
             state.backups = new Map(s.docs.map(d=>[d.id,{...d.data(),id:d.id}]));
@@ -1208,6 +1209,10 @@
   
   async function closeCycle(){
       if(state.busy) return;
+      if(state.pending){
+          toast('Conclua o backup pendente antes de encerrar outro ciclo.','warning');
+          return;
+      }
       if(!state.cycle){
           toast('O ciclo atual ainda não foi carregado.','warning');
           return;
@@ -1232,7 +1237,6 @@
           const currentOrders=new Set(currentProposals.map(orderOf));
           const currentVotes=voteSnapshot.docs.map(doc=>({id:doc.id,...doc.data()})).filter(vote=>currentOrders.has(voteOrder(vote)));
           const warningCandidates=missingCouncilAssessments(currentProposals,currentVotes);
-          busy($('close-cycle'),false);
           const selection=await requestWarningSelection(warningCandidates);
           if(!selection){ toast('Fechamento cancelado.','info'); return; }
           const warningTargets=selection.members;
