@@ -7,7 +7,7 @@ const source = fs.readFileSync('script1.js', 'utf8');
 const start = source.indexOf('    const EXIT_SHEETS_API_KEY');
 const end = source.indexOf('    const exitForm =', start);
 assert.ok(start > 0 && end > start);
-const code = `${source.slice(start, end)}\nglobalThis.helpers = { findExitSubgroups, findExitCompanyRole, buildSubgroupExitBBCode };`;
+const code = `${source.slice(start, end)}\nglobalThis.helpers = { findExitSubgroups, findExitCompanyRole, buildSubgroupExitBBCode, buildSubgroupExpulsionBBCode, expulsionNicks, inspectExpulsionNicks };`;
 
 function setup(rowsBySheet, failedSheet) {
     const urls = [];
@@ -20,6 +20,7 @@ function setup(rowsBySheet, failedSheet) {
         },
         CONFIG: { subgroups: { cdc: { color: '#560c7e' }, spp: { color: '#351241' }, da: { color: '#8c54cc' } } },
         valueOf: (form, key) => form[key],
+        selectedText: (form, key) => form[key],
         Intl, Date, URL, console
     });
     vm.runInContext(code, context);
@@ -27,7 +28,7 @@ function setup(rowsBySheet, failedSheet) {
 }
 
 const rows = {
-    '1KQXx7TFtbNzMYHzOM5LMT7Fh61hiGOKZHux4K3Q6YpM': [['Coordenador(a)', '-Davyson'], ['Estagiário(a)', 'Elzumbi'], ['Conselheiro(a) da Administração', 'Pegas']],
+    '1KQXx7TFtbNzMYHzOM5LMT7Fh61hiGOKZHux4K3Q6YpM': [['Coordenador(a)', '-Davyson'], ['Coordenador(a)', 'lpo'], ['Estagiário(a)', 'Elzumbi'], ['Conselheiro(a) da Administração', 'Pegas']],
     '1BJwyIbKfLl8arTIsA4vxtBvHlvx05HPG6VmauBBxlPo': [['Docente', '-Davyson\n'], ['Promotor', 'Pegas']],
     '1kFnRqlQ-8Bzlv578t9uC_T0C74jjsK3nbzBgRFTlAJM': [['Analista', '-Davyson'], ['Analista', '!Amber']],
     '1zksr3s1X3-JYTTnVEN8qzgJvZhHjxcUH0SF2lwpzjCk': [['Aplicador', '-Davyson'], ['Aplicador', 'lpo']]
@@ -61,6 +62,21 @@ test('finds the company role for automatic selection', async () => {
     assert.equal(await helpers.findExitCompanyRole('-Davyson'), 'Coordenador');
     assert.equal(await helpers.findExitCompanyRole('Pegas'), 'Conselheiro');
     assert.equal(await helpers.findExitCompanyRole('SemRegistro'), '');
+});
+
+test('expulsion checks each nickname and uses its subgroup role and the same permission', async () => {
+    const helpers = setup(rows);
+    assert.deepEqual(Array.from(helpers.expulsionNicks(' -Davyson / lpo / -DAVYSON ')), ['-Davyson', 'lpo']);
+    const entries = await helpers.inspectExpulsionNicks('-Davyson / lpo');
+    assert.deepEqual(Array.from(entries, entry => [entry.nick, entry.companyRole, entry.memberships.length]), [
+        ['-Davyson', 'Coordenador', 3], ['lpo', 'Coordenador', 1]
+    ]);
+    const messages = entries.flatMap(entry => entry.memberships.map(membership =>
+        helpers.buildSubgroupExpulsionBBCode({ perm_ex: 'Conselho da Segurança' }, entry.nick, membership)
+    ));
+    assert.equal(messages.length, 4);
+    assert.ok(messages.every(message => message.includes('Expulsão da Companhia') && message.includes('Conselho da Segurança')));
+    assert.match(messages[0], /Aplicador\(a\)/);
 });
 
 test('blocks a complete lookup when one sheet is unavailable', async () => {

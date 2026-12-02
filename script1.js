@@ -511,6 +511,49 @@
             + '[/size][/font][/left]';
     }
 
+    function buildSubgroupExpulsionBBCode(form, nick, membership) {
+        const color = CONFIG.subgroups[membership.group].color;
+        const permission = selectedText(form, 'perm_ex');
+        const field = (label, value) => `[color=${color}][b]${label}[/b][/color]: ${value}\n`;
+        return `[font=Poppins][center][table style="border-color: black; border-radius: 10px; overflow: hidden; width: auto;" bgcolor="${color}"][tr][td][size=16][center][color=#ffffff][b]EXPULSÃO[/b][/color][/center][/size][/td][/tr][/table][/center]\n[size=13][left]`
+            + field('Nickname(s)', nick)
+            + field('Cargo', membership.role)
+            + field('Motivo', 'Expulsão da Companhia')
+            + field('Permissão', permission)
+            + field('Data', new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date()))
+            + '[/size][/font][/left]';
+    }
+
+    function expulsionNicks(value) {
+        const unique = new Map();
+        String(value || '').split('/').map(nick => nick.trim()).filter(Boolean).forEach(nick => {
+            if (!unique.has(exitNickKey(nick))) unique.set(exitNickKey(nick), nick);
+        });
+        return [...unique.values()];
+    }
+
+    async function inspectExpulsionNicks(value) {
+        return Promise.all(expulsionNicks(value).map(async nick => {
+            const [memberships, companyRole] = await Promise.all([findExitSubgroups(nick), findExitCompanyRole(nick)]);
+            return { nick, memberships, companyRole };
+        }));
+    }
+
+    function makeSubgroupBadge(item) {
+        const badge = document.createElement('span');
+        badge.className = 'inline-flex items-center gap-2 rounded-lg border border-brand-border bg-brand-bg px-3 py-2';
+        const emblem = document.createElement('img');
+        emblem.src = EXIT_SUBGROUPS[item.group].emblem;
+        emblem.alt = item.group.toUpperCase();
+        emblem.width = 36;
+        emblem.height = 36;
+        emblem.className = 'h-9 w-9 object-contain';
+        const role = document.createElement('strong');
+        role.textContent = `– ${item.role}`;
+        badge.append(emblem, role);
+        return badge;
+    }
+
     const exitForm = document.querySelector('#form6 form');
     const exitNickInput = exitForm?.querySelector('[name="nick_sai"]');
     if (exitForm && exitNickInput) {
@@ -535,20 +578,7 @@
             if (!memberships.length) return;
             const badges = document.createElement('div');
             badges.className = 'flex flex-wrap items-center gap-2';
-            memberships.forEach(item => {
-                const badge = document.createElement('span');
-                badge.className = 'inline-flex items-center gap-2 rounded-lg border border-brand-border bg-brand-bg px-3 py-2';
-                const emblem = document.createElement('img');
-                emblem.src = EXIT_SUBGROUPS[item.group].emblem;
-                emblem.alt = item.group.toUpperCase();
-                emblem.width = 36;
-                emblem.height = 36;
-                emblem.className = 'h-9 w-9 object-contain';
-                const role = document.createElement('strong');
-                role.textContent = `– ${item.role}`;
-                badge.append(emblem, role);
-                badges.append(badge);
-            });
+            memberships.forEach(item => badges.append(makeSubgroupBadge(item)));
             const note = document.createElement('p');
             note.className = 'mt-2 text-sm text-brand-textMuted';
             note.textContent = memberships.length === 1
@@ -628,10 +658,159 @@
         });
     }
 
+    const expulsionForm = document.querySelector('#form2 form');
+    const expulsionNickInput = expulsionForm?.querySelector('[name="TAG_ex"]');
+    if (expulsionForm && expulsionNickInput) {
+        const roleSelect = expulsionForm.querySelector('[name="cargo_ex"]');
+        const status = document.createElement('div');
+        status.id = 'expulsion-subgroups-status';
+        status.className = 'text-sm text-brand-textMain';
+        status.setAttribute('role', 'status');
+        status.setAttribute('aria-live', 'polite');
+        status.hidden = true;
+        expulsionNickInput.insertAdjacentElement('afterend', status);
+        let lookupTimer;
+        let lookupVersion = 0;
+        const fillRole = entries => {
+            const roles = entries.map(entry => entry.companyRole).filter(Boolean);
+            if (!roleSelect || roles.length !== entries.length || new Set(roles).size !== 1) return;
+            const role = roles[0];
+            if (!Array.from(roleSelect.options).some(option => option.value === role)) return;
+            roleSelect.value = role;
+            roleSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        const showMemberships = entries => {
+            status.replaceChildren();
+            const matched = entries.filter(entry => entry.memberships.length);
+            status.hidden = !matched.length;
+            if (!matched.length) return;
+            matched.forEach(entry => {
+                const memberRow = document.createElement('div');
+                memberRow.className = 'mb-2';
+                if (entries.length > 1) {
+                    const label = document.createElement('strong');
+                    label.className = 'mb-2 block';
+                    label.textContent = entry.nick;
+                    memberRow.append(label);
+                }
+                const badges = document.createElement('div');
+                badges.className = 'flex flex-wrap items-center gap-2';
+                entry.memberships.forEach(item => badges.append(makeSubgroupBadge(item)));
+                memberRow.append(badges);
+                status.append(memberRow);
+            });
+            const note = document.createElement('p');
+            note.className = 'mt-2 text-sm text-brand-textMuted';
+            const total = matched.reduce((sum, entry) => sum + entry.memberships.length, 0);
+            note.textContent = total === 1
+                ? 'A expulsão também será publicada no subgrupo indicado.'
+                : 'A expulsão também será publicada nos subgrupos indicados.';
+            status.append(note);
+        };
+        expulsionNickInput.addEventListener('input', () => {
+            clearTimeout(lookupTimer);
+            const version = ++lookupVersion;
+            const rawNicks = expulsionNickInput.value;
+            if (roleSelect) roleSelect.value = '';
+            status.hidden = !expulsionNicks(rawNicks).length;
+            if (status.hidden) return;
+            status.textContent = 'Consultando as listas dos membros…';
+            lookupTimer = setTimeout(async () => {
+                try {
+                    const entries = await inspectExpulsionNicks(rawNicks);
+                    if (version === lookupVersion) {
+                        fillRole(entries);
+                        showMemberships(entries);
+                    }
+                } catch (error) {
+                    if (version === lookupVersion) status.textContent = 'Não foi possível consultar as listas. Tente novamente antes de enviar.';
+                    console.error('Falha ao consultar os membros da expulsão:', error);
+                }
+            }, 350);
+        });
+
+        interceptSpecialRequest('form2', async form => {
+            const rawNicks = valueOf(form, 'TAG_ex');
+            if (!expulsionNicks(rawNicks).length) {
+                showCustomModal('Atenção!', 'Informe pelo menos um nickname.', { icon: 'warning' });
+                return;
+            }
+            clearTimeout(lookupTimer);
+            const version = ++lookupVersion;
+            setSubmitButtonLoading(form);
+            status.hidden = false;
+            status.textContent = 'Confirmando os subgrupos antes do envio…';
+            let posts = [];
+            let sent = 0;
+            let pmError = null;
+            try {
+                const entries = await inspectExpulsionNicks(rawNicks);
+                if (version !== lookupVersion || rawNicks !== valueOf(form, 'TAG_ex')) {
+                    throw new Error('Os nicknames mudaram durante a consulta. Confira e envie novamente.');
+                }
+                const knownRoles = [...new Set(entries.map(entry => entry.companyRole).filter(Boolean))];
+                if (knownRoles.length > 1) throw new Error('Os membros têm cargos diferentes na companhia. Faça requerimentos separados.');
+                fillRole(entries);
+                showMemberships(entries);
+                if (!validateForm($(form))) {
+                    resetActiveSubmitButton();
+                    showCustomModal('Atenção!', 'Por favor, preencha todos os campos obrigatórios.', { icon: 'warning' });
+                    return;
+                }
+                posts = [
+                    { topic: CONFIG.mainTopicId, message: buildForForm('form2', form), name: 'Companhia dos Professores' },
+                    ...entries.flatMap(entry => entry.memberships.map(item => ({
+                        topic: CONFIG.subgroups[item.group].topicId,
+                        message: buildSubgroupExpulsionBBCode(form, entry.nick, item),
+                        name: `${item.group.toUpperCase()} (${entry.nick})`
+                    })))
+                ];
+                if (!submitToAPI('form2', 'https://api.apispreadsheets.com/data/pHa1CnxWpNXxiYfH/')) {
+                    resetActiveSubmitButton();
+                    return;
+                }
+                queueAppsScriptSubmission(form, { forumPosts: posts });
+                const sendLetter = form.querySelector('#send_expulsion_pm')?.checked;
+                const reason = reasonFor(form, 'motivo_ex', 'expulsion_custom_reason');
+                const comments = form.querySelector('#expulsion_comments')?.value.trim() || '';
+                const attachments = form.querySelector('#expulsion_attachments')?.value.trim() || '';
+                for (let index = 0; index < posts.length; index++) {
+                    const post = posts[index];
+                    showForumPostProgress(posts, index, 'sending');
+                    await submitForumReply({ t: post.topic, message: post.message, mode: 'reply' });
+                    sent++;
+                    showForumPostProgress(posts, index, 'sent', index < posts.length - 1 ? CONFIG.antifloodDelay : 0);
+                    if (index === 0 && sendLetter) {
+                        try {
+                            await sendExpulsionPrivateMessages(rawNicks, reason, comments, attachments);
+                        } catch (error) {
+                            pmError = error;
+                            console.error('Expulsão publicada, mas a carta falhou:', error);
+                        }
+                    }
+                    if (index < posts.length - 1) {
+                        await new Promise(resolve => startForumCountdown(CONFIG.antifloodDelay, resolve));
+                    }
+                }
+                if (pmError) {
+                    markActiveSubmitButtonSent('Requerimento enviado');
+                    showCustomModal('Expulsão postada, mas a MP falhou', `${escapeHtml(pmError.message)}<br><br>Os requerimentos já foram publicados. <b>Não envie o formulário novamente.</b>`, { icon: 'error' });
+                } else {
+                    showSubmissionDestinationModal(sendLetter, sendLetter ? 'Requerimentos e MP enviados!' : 'Requerimentos enviados!', posts);
+                }
+            } catch (error) {
+                if (sent) markActiveSubmitButtonSent('Envio parcial');
+                else resetActiveSubmitButton();
+                const previous = sent ? `Já foram publicados ${sent} de ${posts.length} requerimentos. Confira os destinos antes de tentar novamente para evitar duplicações.` : 'Nenhum requerimento foi publicado no fórum.';
+                showCustomModal('Falha na expulsão', `${escapeHtml(error.message || String(error))}<br><br>${previous}`, { icon: 'error' });
+            }
+        });
+    }
+
     function interceptSpecialRequest(formId, handler) {
         const form = document.querySelector(`#${formId} form`);
         form?.addEventListener('submit', (event) => {
-            if (formId === 'form6' && isDraftModeActive(formId)) return;
+            if ((formId === 'form2' || formId === 'form6') && isDraftModeActive(formId)) return;
             event.preventDefault();
             event.stopImmediatePropagation();
             handler(form);
