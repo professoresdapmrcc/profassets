@@ -36,7 +36,7 @@ test('finds every subgroup by exact nickname and its subgroup role', async () =>
     const helpers = setup(rows);
     const memberships = await helpers.findExitSubgroups(' -DAVYSON ');
     assert.deepEqual(Array.from(memberships, item => [item.group, item.role]), [
-        ['cdc', 'Docente'], ['spp', 'Analista'], ['da', 'Aplicador']
+        ['da', 'Aplicador'], ['spp', 'Analista'], ['cdc', 'Docente']
     ]);
     assert.equal((await helpers.findExitSubgroups('lpo')).length, 1);
     assert.equal((await helpers.findExitSubgroups('Davyson')).length, 0);

@@ -434,18 +434,21 @@
     const EXIT_SUBGROUPS = {
         cdc: {
             name: 'Comissão de Desenvolvimento Cultural',
+            emblem: 'https://i.imgur.com/MGBc1Z0.png',
             sheetId: '1BJwyIbKfLl8arTIsA4vxtBvHlvx05HPG6VmauBBxlPo',
             range: 'Listagem!B16:C',
             roles: /^(Diretor|Vice-diretor|Secretário|Docente|Promotor)(?:\b|$)/i
         },
         spp: {
             name: 'Serviço de Proteção dos Professores',
+            emblem: 'https://i.imgur.com/exUsZuO.png',
             sheetId: '1kFnRqlQ-8Bzlv578t9uC_T0C74jjsK3nbzBgRFTlAJM',
             range: 'Gerador!B16:C',
             roles: /^(Comandante|Subcomandante|Perito\/a|Analista)(?:\b|$)/i
         },
         da: {
             name: 'Departamento de Aplicação',
+            emblem: 'https://i.imgur.com/fP395da.png',
             sheetId: '1zksr3s1X3-JYTTnVEN8qzgJvZhHjxcUH0SF2lwpzjCk',
             range: 'Listagem!B15:C',
             roles: /^(Intendente|Vice-Intendente|Fiscal|Aplicador)(?:\b|$)/i
@@ -467,7 +470,8 @@
             const member = data.values.find(row => config.roles.test(String(row[0] || '').trim()) && exitNickKey(row[1]) === key);
             return member ? { group, name: config.name, role: String(member[0]).trim() } : null;
         }));
-        return results.filter(Boolean);
+        const order = { da: 0, spp: 1, cdc: 2 };
+        return results.filter(Boolean).sort((left, right) => order[left.group] - order[right.group]);
     }
 
     function buildSubgroupExitBBCode(form, membership) {
@@ -490,7 +494,7 @@
     if (exitForm && exitNickInput) {
         const membershipStatus = document.createElement('div');
         membershipStatus.id = 'exit-subgroups-status';
-        membershipStatus.className = 'rounded-xl border border-brand-border px-4 py-3 text-sm text-brand-textMuted';
+        membershipStatus.className = 'rounded-xl border border-brand-border bg-brand-surface/60 px-4 py-3 text-sm text-brand-textMain';
         membershipStatus.setAttribute('role', 'status');
         membershipStatus.setAttribute('aria-live', 'polite');
         membershipStatus.hidden = true;
@@ -498,9 +502,31 @@
         let lookupTimer;
         let lookupVersion = 0;
         const showMemberships = memberships => {
-            membershipStatus.textContent = memberships.length
-                ? `Este membro faz parte de: ${memberships.map(item => `${item.group.toUpperCase()} (${item.role})`).join(', ')}.`
-                : 'Este membro não consta nas listas dos três subgrupos.';
+            membershipStatus.replaceChildren();
+            membershipStatus.hidden = !memberships.length;
+            if (!memberships.length) return;
+            const badges = document.createElement('div');
+            badges.className = 'flex flex-wrap items-center gap-2';
+            memberships.forEach(item => {
+                const badge = document.createElement('span');
+                badge.className = 'inline-flex items-center gap-2 rounded-lg border border-brand-border bg-brand-bg px-3 py-2';
+                const emblem = document.createElement('img');
+                emblem.src = EXIT_SUBGROUPS[item.group].emblem;
+                emblem.alt = item.group.toUpperCase();
+                emblem.width = 36;
+                emblem.height = 36;
+                emblem.className = 'h-9 w-9 object-contain';
+                const role = document.createElement('strong');
+                role.textContent = `– ${item.role}`;
+                badge.append(emblem, role);
+                badges.append(badge);
+            });
+            const note = document.createElement('p');
+            note.className = 'mt-2 text-sm text-brand-textMuted';
+            note.textContent = memberships.length === 1
+                ? 'A saída também será publicada no subgrupo indicado.'
+                : 'A saída também será publicada nos subgrupos indicados.';
+            membershipStatus.append(badges, note);
         };
         exitNickInput.addEventListener('input', () => {
             clearTimeout(lookupTimer);
