@@ -12,6 +12,9 @@
     measurementId: 'G-MY150DZMTM'
   });
   const RECORDS = 'assistencia_registros';
+  const OFFICIAL_MEMBERS_SHEET_ID = '1KQXx7TFtbNzMYHzOM5LMT7Fh61hiGOKZHux4K3Q6YpM';
+  const OFFICIAL_MEMBERS_API_KEY = 'AIzaSyBQhWdy4iyFCk9Lh89x8weSIyl0knXgA34';
+  const OFFICIAL_MEMBERS_RANGE = 'Gerador!B4:K';
   const OPERATIONS = 'assistencia_acumulos';
   const SETTINGS_COLLECTION = 'assistencia_config';
   const SETTINGS_DOCUMENT = 'geral';
@@ -25,7 +28,7 @@
     db: null, auth: null, nick: '', profile: null, records: [], recommendations: [], selected: null,
     activeLayout:localStorage.getItem(ACTIVE_LAYOUT_KEY)==='list'?'list':'cards', busy: false, unsubscribe: null,
     settings:{ ...DEFAULT_SETTINGS, allowedRoles:[...DEFAULT_SETTINGS.allowedRoles] }, auditReference:null, auditItems:[],
-    nexusReference:null, licenses:new Map(), syncingDeadlines:false
+    nexusReference:null, referenceFetchedAt:0, licenses:new Map()
   };
 
   const $ = id => document.getElementById(id);
@@ -190,10 +193,10 @@ Em caso de dúvidas ou erros consulte um conselheiro+.
   }
   function dateGroup(millis) { return millis ? new Intl.DateTimeFormat('pt-BR', { timeZone:'America/Sao_Paulo', day:'2-digit', month:'long', year:'numeric' }).format(new Date(millis)) : 'Data não informada'; }
 
-  function setNexusReference(reference = {}) {
+  function setNexusReference(reference = null) {
     state.nexusReference = reference;
     state.licenses = new Map();
-    const members = Array.isArray(reference.membros_ativos) ? reference.membros_ativos : [];
+    const members = Array.isArray(reference?.membros_ativos) ? reference.membros_ativos : [];
     members.forEach(member => {
       const key = auditNick(member.nick || member.nome || member.name);
       if (!key) return;
@@ -203,21 +206,55 @@ Em caso de dúvidas ou erros consulte um conselheiro+.
     });
   }
 
+  function officialSheetDate(value) {
+    const text = clean(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const numeric = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (numeric) return `${numeric[3]}-${numeric[2].padStart(2, '0')}-${numeric[1].padStart(2, '0')}`;
+    const match = text.match(/^(\d{1,2})\s+([a-z]{3})\.?\s+(\d{4})$/);
+    const months = { jan:1, fev:2, mar:3, abr:4, mai:5, jun:6, jul:7, ago:8, set:9, out:10, nov:11, dez:12 };
+    if (!match || !months[match[2]]) return '';
+    return `${match[3]}-${String(months[match[2]]).padStart(2, '0')}-${match[1].padStart(2, '0')}`;
+  }
+
   async function loadNexusReference() {
     try {
-      const snapshot = await state.db.collection('nexus_config').doc('dados_externos').get();
-      if (!snapshot.exists) throw new Error('O documento nexus_config/dados_externos não foi encontrado.');
-      setNexusReference(snapshot.data() || {});
+      const url = `https://sheets.googleapis.com/v4/spreadsheets/${OFFICIAL_MEMBERS_SHEET_ID}/values/${encodeURIComponent(OFFICIAL_MEMBERS_RANGE)}?key=${OFFICIAL_MEMBERS_API_KEY}`;
+      const response = await fetch(url, { cache:'no-store' });
+      if (!response.ok) throw new Error(`A listagem oficial respondeu com HTTP ${response.status}.`);
+      const data = await response.json();
+      const rows = Array.isArray(data.values) ? data.values : [];
+      const members = rows.map(row => {
+        const cargo = clean(row[0]), nick = clean(row[1]);
+        if (!nick || !AVAILABLE_ROLES.some(role => roleMatches(cargo, role))) return null;
+        const inicioLicenca = clean(row[5]), diasLicenca = clean(row[6]);
+        const retornoLicenca = clean(row[7]), retornou = low(row[8]) === 'true';
+        return {
+          nick, cargo, licenca:diasLicenca,
+          status_licenca:inicioLicenca && !retornou ? 'ativa' : 'inativa',
+          inicio_licenca:inicioLicenca, retorno_licenca:retornoLicenca,
+          ultima_movimentacao:officialSheetDate(row[3])
+        };
+      }).filter(Boolean);
+      if (!members.length) throw new Error('A listagem oficial não retornou membros válidos.');
+      setNexusReference({
+        membros_ativos:members,
+        promovidos:members.filter(member => member.ultima_movimentacao)
+          .map(member => ({ nome:member.nick, data:member.ultima_movimentacao })),
+        ultima_atualizacao:new Date().toISOString()
+      });
+      state.referenceFetchedAt = Date.now();
       return state.nexusReference;
     } catch (error) {
-      console.error('Não foi possível carregar as licenças do NEXUS:', error);
-      setNexusReference({});
-      toast('As licenças não puderam ser atualizadas. Os prazos usarão 30 dias até uma nova consulta.', 'warning');
-      return state.nexusReference;
+      console.error('Não foi possível carregar a listagem oficial de membros:', error);
+      setNexusReference(null);
+      state.referenceFetchedAt = 0;
+      toast('Listagem oficial indisponível. Auditoria e atualização automática dos prazos suspensas.', 'warning');
+      return null;
     }
   }
 
   function automaticEndDate(nick, applicationIso) {
+    if (!state.nexusReference || !state.referenceFetchedAt) return '';
     const dates = manualDateFields(applicationIso);
     if (!dates) return '';
     const license = state.licenses.get(auditNick(nick)) || { days:0, active:false };
@@ -232,33 +269,6 @@ Em caso de dúvidas ou erros consulte um conselheiro+.
   function updateAutomaticDeadlinePreview() {
     const field = $('edit-end-date');
     if (field) field.value = automaticEndDate($('edit-nick').value, $('edit-date').value) || 'Data inválida';
-  }
-
-  async function syncAutomaticDeadlines(records) {
-    if (state.syncingDeadlines || !state.db) return;
-    const pending = records.filter(record => {
-      if (!activeDecision(record)) return false;
-      const applicationIso = brDateToIso(record.data_iso || record.data_formatada || record.data);
-      const expected = automaticEndDate(record.nick, applicationIso);
-      return expected && clean(record.data_termino || record.dataTermino) !== expected;
-    });
-    if (!pending.length) return;
-    state.syncingDeadlines = true;
-    try {
-      const batch = state.db.batch();
-      pending.forEach(record => {
-        batch.update(state.db.collection(RECORDS).doc(record.id), {
-          data_termino:automaticEndDate(record.nick, brDateToIso(record.data_iso || record.data_formatada || record.data)),
-          status_anterior:clean(record.decisao || record.status || 'PENDENTE').toUpperCase(),
-          statusAlteradoEm:serverTime(), statusAlteradoPor:state.nick,
-          atualizadoEm:serverTime(), atualizadoPor:state.nick
-        });
-      });
-      await batch.commit();
-    } catch (error) {
-      console.error('Falha ao sincronizar prazos automáticos:', error);
-      toast(`Não foi possível atualizar automaticamente os prazos: ${error.message}`, 'error');
-    } finally { state.syncingDeadlines = false; }
   }
 
   function recordCard(record) {
@@ -407,8 +417,11 @@ Em caso de dúvidas ou erros consulte um conselheiro+.
     if (state.busy || !state.db) return;
     renderWrittenWarnings();
     const button = $('run-audit-button'); state.busy = true; setBusy(button, true, 'Comparando…');
+    state.auditReference = null;
+    state.auditItems = [];
     try {
       const reference = await loadNexusReference();
+      if (!reference) throw new Error('A listagem oficial não pôde ser consultada. Nenhuma recomendação foi aplicada.');
       const members = Array.isArray(reference.membros_ativos) ? reference.membros_ativos : [];
       const movements = [
         ...(Array.isArray(reference.promovidos) ? reference.promovidos : []),
@@ -456,8 +469,13 @@ Em caso de dúvidas ou erros consulte um conselheiro+.
       });
       state.auditItems = items; renderAudit();
       toast(items.length ? `${items.length} ajuste(s) precisam de revisão.` : 'A auditoria não encontrou divergências.', items.length ? 'warning' : 'success');
-    } catch (error) { console.error(error); toast(`Não foi possível executar a auditoria: ${error.message}`, 'error'); }
-    finally { state.busy = false; setBusy(button, false); }
+    } catch (error) {
+      state.auditReference = null;
+      state.auditItems = [];
+      console.error(error);
+      toast(`Não foi possível executar a auditoria: ${error.message}`, 'error');
+    }
+    finally { state.busy = false; setBusy(button, false); renderAudit(); }
   }
 
   function renderAudit() {
@@ -767,6 +785,7 @@ Em caso de dúvidas ou erros consulte um conselheiro+.
   }
 
   function recordEditorPayload() {
+    if (!state.nexusReference) return { error:'Listagem oficial indisponível. Atualize a página antes de salvar.' };
     const type = clean($('edit-type').value), dateIso = clean($('edit-date').value);
     const rawAttachment = clean($('edit-attachment').value), attachment = rawAttachment ? validUrl(rawAttachment) : '';
     const endDate = automaticEndDate($('edit-nick').value, dateIso);
@@ -821,6 +840,7 @@ Em caso de dúvidas ou erros consulte um conselheiro+.
   async function saveManualRecord(event) {
     event.preventDefault();
     if (state.busy || !state.db) return;
+    if (!state.nexusReference) return toast('Listagem oficial indisponível. Atualize a página antes de salvar.', 'warning');
     // Event.currentTarget e limpo pelo navegador depois que o listener
     // alcanca o primeiro await. Guarde o formulario antes da gravacao.
     const form = event.currentTarget;
@@ -852,7 +872,6 @@ Em caso de dúvidas ou erros consulte um conselheiro+.
     if (state.unsubscribe) state.unsubscribe();
     state.unsubscribe = state.db.collection(RECORDS).onSnapshot(snapshot => {
       state.records = snapshot.docs.map(doc => ({ id:doc.id, ...doc.data() })); renderActive(); renderHistory(); renderWrittenWarnings();
-      syncAutomaticDeadlines(state.records);
     }, error => { console.error(error); toast(`Falha ao carregar os registros: ${error.message}`, 'error'); });
   }
   function navigate(view) {
