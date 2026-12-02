@@ -494,7 +494,7 @@
     if (exitForm && exitNickInput) {
         const membershipStatus = document.createElement('div');
         membershipStatus.id = 'exit-subgroups-status';
-        membershipStatus.className = 'rounded-xl border border-brand-border bg-brand-surface/60 px-4 py-3 text-sm text-brand-textMain';
+        membershipStatus.className = 'text-sm text-brand-textMain';
         membershipStatus.setAttribute('role', 'status');
         membershipStatus.setAttribute('aria-live', 'polite');
         membershipStatus.hidden = true;
