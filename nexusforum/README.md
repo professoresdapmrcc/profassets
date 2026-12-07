@@ -4,7 +4,8 @@ Página única para leitura no domínio `https://www.policiarcc.com`.
 
 - `index.html`: estrutura mínima e links para o CSS e JS no GitHub Pages.
 - `nexusforum.js`: interface, conferência da sessão e dos grupos do fórum, leitura dos scripts públicos do Firestore.
-- `nexusforum.css`: apresentação.
+- `nexusforum.css`: apresentação baseada no visual do Nexus atual.
+- `tailwind.input.css`, `tailwind.config.cjs` e `tailwind.css`: utilitários Tailwind compilados, sem script CDN no fórum.
 
 O HTML deve ser instalado em uma página HTML do fórum. A verificação de grupos no navegador organiza a interface; ela não protege os dados do Firestore. Por isso, este código lê somente `scripts_aulas`, já acessível publicamente. Os documentos protegidos continuam abrindo no Nexus atual. Não alterar as regras das coleções originais para `allow read: if true`.
 

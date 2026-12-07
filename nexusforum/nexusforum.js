@@ -3,11 +3,15 @@
   const FORUM = 'https://www.policiarcc.com';
   const FIRESTORE = 'https://firestore.googleapis.com/v1/projects/nexusprof/databases/(default)/documents';
   const GROUPS = [
-    { id: 10, cargo: 'Professor(a)' }, { id: 458, cargo: 'Coordenador(a)' },
-    { id: 231, cargo: 'Graduador(a)' }, { id: 397, cargo: 'Estagiário(a)' },
-    { id: 72, cargo: 'Conselheiro(a)' }, { id: 11, cargo: 'Liderança' },
-    { id: 9, cargo: 'Corregedor(a)' }, { id: 721, cargo: 'Procurador(a)' },
-    { id: 110, cargo: 'GATE' },
+    { id: 10, path: '/g10-professores', cargo: 'Professor(a)' },
+    { id: 458, path: '/g458-coordenadores-dos-professores', cargo: 'Coordenador(a)' },
+    { id: 231, path: '/g231-graduadores-dos-professores', cargo: 'Graduador(a)' },
+    { id: 397, path: '/g397-estagiarios-dos-professores', cargo: 'Estagiário(a)' },
+    { id: 72, path: '/g72-conselho-dos-professores', cargo: 'Conselheiro(a)' },
+    { id: 11, path: '/g11-lideranca-dos-professores', cargo: 'Liderança' },
+    { id: 9, path: '/g9-corregedoria', cargo: 'Corregedor(a)' },
+    { id: 721, path: '/g721-procuradoria-militar-de-justica', cargo: 'Procurador(a)' },
+    { id: 110, path: '/g110-grupamento-de-acoes-taticas-especiais', cargo: 'GATE' },
   ];
   const SCRIPTS = [
     { id: 'da-teste-admissao', title: 'Teste de Admissão do DA' },
@@ -59,8 +63,8 @@
       .filter(u => u.origin === FORUM && new RegExp('^/g' + new URL(url).pathname.match(/^\/g(\d+)/)?.[1] + '(?:p\\d+)?(?:-|$)').test(u.pathname));
     return { members: result, pages };
   }
-  async function inGroup(groupId, userId) {
-    const start = new URL('/g' + groupId, FORUM);
+  async function inGroup(group, userId) {
+    const start = new URL(group.path, FORUM);
     const queue = [start];
     const seen = new Set();
     while (queue.length) {
@@ -81,7 +85,7 @@
     if (!Number.isSafeInteger(id) || id < 1 || !nick || normalized(nick) === 'anonymous') throw new Error('Entre na sua conta do fórum para abrir o Nexus.');
     const confirmed = [];
     for (const group of GROUPS) {
-      if (await inGroup(group.id, id)) confirmed.push(group);
+      if (await inGroup(group, id)) confirmed.push(group);
     }
     if (!confirmed.length) throw new Error('Sua conta não aparece nos grupos com acesso ao Nexus.');
     state.user = { id, nick };
@@ -96,7 +100,7 @@
   }
   function render() {
     const rank = state.groups.filter(g => g.id !== 9 && g.id !== 721 && g.id !== 110).at(-1) || state.groups[0];
-    app.innerHTML = `<div class="page"><header class="top"><button class="brand" data-action="nav" data-value="inicio"><img src="https://nexusprof.netlify.app/imgs/logo.png" alt=""><span><strong>NEXUS</strong><small>CONHECIMENTO EM MOVIMENTO</small></span></button><nav class="nav" aria-label="Navegação principal">${[['inicio','Início'],['scripts','Scripts de aula'],['documentos','Documentos']].map(([key,label]) => `<button data-action="nav" data-value="${key}" ${state.view === key || key === 'scripts' && state.view === 'script' ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</nav><div class="user"><span class="avatar">${escape(state.user.nick.slice(0,1).toUpperCase())}</span><span><strong>${escape(state.user.nick)}</strong>${escape(rank.cargo)}</span></div></header><main class="content ${state.view === 'inicio' ? 'content-home' : ''}">${body()}</main><footer class="footer"><p>Desenvolvido por Sr.Gabriel.</p><p>Todos os direitos reservados à Companhia dos Professores</p></footer></div>`;
+    app.innerHTML = `<div class="page"><header class="top tw-relative"><button class="brand tw-inline-flex tw-items-center" data-action="nav" data-value="inicio"><img src="https://nexusprof.netlify.app/imgs/logo-n.png" alt=""><span><strong>NEXUS</strong><small>CONHECIMENTO EM MOVIMENTO</small></span></button><nav class="nav tw-flex tw-items-center" aria-label="Navegação principal">${[['inicio','Início'],['scripts','Scripts de aula'],['documentos','Documentos']].map(([key,label]) => `<button data-action="nav" data-value="${key}" ${state.view === key || key === 'scripts' && state.view === 'script' ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</nav><div class="user tw-flex tw-items-center"><span class="avatar">${escape(state.user.nick.slice(0,1).toUpperCase())}</span><span><strong>${escape(state.user.nick)}</strong>${escape(rank.cargo)}</span></div></header><main class="content ${state.view === 'inicio' ? 'content-home' : ''}">${body()}</main><footer class="footer"><p>Desenvolvido por Sr.Gabriel.</p><p>Todos os direitos reservados à Companhia dos Professores</p></footer></div>`;
     if (state.view === 'script') void loadScript(state.script.id);
   }
   async function loadScript(id) {
