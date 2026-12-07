@@ -27,9 +27,9 @@
     { id: 'cda', title: 'CDA' },
   ];
   const DOCUMENTS = [
-    { title: 'Regimento Interno', path: '/documentos/regimento' },
-    { title: 'Grupos Internos e Normas', path: '/documentos/grupos-internos' },
-    { title: 'Código Penal', path: '/documentos/codigo-penal' },
+    { id: 'regimento', title: 'Regimento Interno' },
+    { id: 'grupos internos', title: 'Grupos Internos e Normas' },
+    { id: 'codigo penal', title: 'Código Penal' },
   ];
   const ASSET = 'https://nexusprof.netlify.app/imgs/';
   const SITE = 'https://nexusprof.netlify.app';
@@ -39,7 +39,7 @@
     { name: 'Comissão de Desenvolvimento Cultural', code: 'CDC', image: 'cdc-imagem.png', label: 'CULTURA', description: 'Ideias e histórias que aproximam pessoas.' },
   ];
   const app = document.getElementById('app');
-  const state = { user: null, groups: [], view: 'inicio', script: null, mobileOpen: false };
+  const state = { user: null, groups: [], view: 'inicio', script: null, mobileOpen: false, document: null };
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   const normalized = value => String(value || '').normalize('NFC').trim().toLocaleLowerCase('pt-BR');
   const field = (html, key) => {
@@ -112,7 +112,8 @@
   }
   function body() {
     if (state.view === 'scripts') return `<div class="courses-page"><section class="courses-hero"><div class="courses-hero-grid"></div><div class="courses-hero-inner"><div class="courses-hero-copy"><p class="courses-kicker"><span></span>Companhia dos Professores</p><h1>Scripts de <strong>aula.</strong></h1><p>Roteiros oficiais publicados para consulta. Escolha um script para ler.</p></div><div class="courses-orbit-map"><div class="courses-orbit courses-orbit--outer"></div><div class="courses-orbit courses-orbit--inner"></div><div class="courses-orbit-core"><img src="https://nexusprof.netlify.app/imgs/logo-n.png" alt=""><strong>NEXUS</strong></div></div></div></section><section class="courses-catalog"><h2>Roteiros disponíveis</h2><div class="grid">${SCRIPTS.map(s => card(s.title, 'Abrir roteiro', 'script', s.id)).join('')}</div></section></div>`;
-    if (state.view === 'documentos') return `<div class="documents-page"><section class="documents-hero"><div class="documents-hero-copy"><span class="documents-kicker">ARQUIVO OFICIAL</span><h1>Documentações</h1><p>Consulte os documentos oficiais da Companhia dos Professores em um só lugar.</p></div></section><div class="documents-toolbar"><strong>Documentos oficiais</strong><p>Os documentos protegidos abrem no Nexus atual.</p></div><section class="documents-grid">${DOCUMENTS.map(d => `<a class="document-card" href="https://nexusprof.netlify.app${d.path}" target="_blank" rel="noopener noreferrer"><span class="document-card-copy"><span>COMPANHIA DOS PROFESSORES</span><strong>${escape(d.title)}</strong><small>Abrir no Nexus atual</small></span><span class="document-card-action">Abrir documento ↗</span></a>`).join('')}</section></div>`;
+    if (state.view === 'documentos') return `<div class="documents-page"><section class="documents-hero"><div class="documents-hero-copy"><span class="documents-kicker">ARQUIVO OFICIAL</span><h1>Documentações</h1><p>Consulte os documentos oficiais da Companhia dos Professores em um só lugar.</p></div></section><div class="documents-toolbar"><strong>Documentos oficiais</strong><p>Conteúdo oficial atualizado diretamente no Firebase.</p></div><section class="documents-grid">${DOCUMENTS.map(d => `<button class="document-card" type="button" data-action="documento" data-value="${escape(d.id)}"><span class="document-card-copy"><span>COMPANHIA DOS PROFESSORES</span><strong>${escape(d.title)}</strong><small>Consultar documento</small></span><span class="document-card-action">Ler documento ↗</span></button>`).join('')}</section></div>`;
+    if (state.view === 'documento') return `<div class="documents-page"><section class="documents-hero"><div class="documents-hero-copy"><span class="documents-kicker">DOCUMENTO OFICIAL</span><h1>${escape(state.document?.title || 'Documento')}</h1><p>Conteúdo publicado pela Companhia dos Professores.</p></div></section><div class="documents-toolbar"><button class="action" data-action="nav" data-value="documentos">Voltar aos documentos</button></div><article class="public-document-content" id="public-document-content" aria-live="polite">Carregando documento…</article></div>`;
     if (state.view === 'script') return `<div class="script-head"><h1>${escape(state.script?.title || 'Script')}</h1><button class="action" data-action="nav" data-value="scripts">Voltar aos scripts</button></div><p class="lead" id="script-subtitle"></p><div class="script-body" id="script-content" aria-live="polite">Carregando script…</div>`;
     return `<section class="hero-section"><div class="hero-glow one"></div><div class="hero-glow two"></div><div class="hero-content"><div class="hero-copy"><p class="eyebrow">Companhia dos Professores • RCC</p><h1>Conhecimento que <em>conecta.</em><br>Pessoas que transformam.</h1><p class="hero-lead">Um espaço feito para compartilhar saberes, desenvolver talentos e fortalecer quem ensina e aprende todos os dias.</p><div class="hero-actions"><a class="hero-primary" href="#tour-start">Explorar o NEXUS ↓</a><button class="hero-secondary" data-action="nav" data-value="scripts">Explorar cursos</button></div></div><div class="hero-visual" aria-label="Identidade visual NEXUS"><div class="hero-orbit"></div><div class="hero-logo-card"><span>NEXUS</span><img src="${ASSET}logo.png" alt="Logo NEXUS"><small>Conhecimento em movimento</small></div><img class="hero-character" src="${ASSET}personagem-hero.png" alt="Personagem em pixel art"><img class="hero-star" src="${ASSET}estrela-hero.png" alt=""><div class="hero-note"><strong>Ensinar inspira.</strong> Aprender transforma.</div></div></div></section>${homeSections()}`;
   }
@@ -124,6 +125,31 @@
     if (element) element.innerHTML = html;
   }
   const valueOf = value => value?.stringValue ?? value?.integerValue ?? value?.timestampValue ?? '';
+  function safeDocumentHtml(source) {
+    const template = document.createElement('template');
+    template.innerHTML = String(source || '');
+    const allowed = new Set(['P','BR','B','STRONG','I','EM','U','S','H1','H2','H3','H4','H5','H6','UL','OL','LI','BLOCKQUOTE','TABLE','THEAD','TBODY','TR','TH','TD','DIV','SPAN','A','HR']);
+    const walk = node => {
+      for (const child of [...node.children]) {
+        if (!allowed.has(child.tagName)) { child.remove(); continue; }
+        const originalHref = child.getAttribute('href');
+        for (const attr of [...child.attributes]) child.removeAttribute(attr.name);
+        if (child.tagName === 'A' && originalHref) {
+          try {
+            const href = new URL(originalHref, location.href);
+            if (['https:', 'http:'].includes(href.protocol)) {
+              child.href = href.href;
+              child.rel = 'noopener noreferrer';
+              child.target = '_blank';
+            }
+          } catch { /* Endereço inválido permanece sem link. */ }
+        }
+        walk(child);
+      }
+    };
+    walk(template.content);
+    return template.innerHTML;
+  }
   const safeUrl = value => /^https:\/\//i.test(String(value || '')) ? escape(value) : '';
   const habboAvatar = nick => `https://www.habbo.com.br/habbo-imaging/avatarimage?user=${encodeURIComponent(nick)}&direction=2&head_direction=3&gesture=sml&size=l`;
   async function publicCollection(name, pageSize = 100) {
@@ -133,6 +159,12 @@
     return Array.isArray(data.documents) ? data.documents.map(item => ({ id: item.name?.split('/').pop() || '', fields: item.fields || {} })) : [];
   }
   async function loadHomeData() {
+    void fetch('https://us-central1-nexusprof.cloudfunctions.net/getRecentPromotions', { cache: 'no-store' })
+      .then(response => { if (!response.ok) throw new Error('Resumo indisponível'); return response.json(); })
+      .then(data => {
+        const members = (data.batches || []).flatMap(batch => (batch.promotions || []).map(item => ({ ...item, date: batch.promotedAt }))).slice(0, 4);
+        homeSet('home-promotions', members.length ? members.map(item => `<article class="forum-promotion-card"><img src="${habboAvatar(item.nickname)}" alt="Habbo de ${escape(item.nickname)}" loading="lazy"><div><strong>${escape(item.nickname)}</strong><span>${escape(item.previousRole)} → ${escape(item.nextRole)}</span></div></article>`).join('') : '<p class="home-section-empty">Nenhuma promoção recente.</p>');
+      }).catch(() => homeSet('home-promotions', '<p class="home-section-empty">Consulte as promoções na transparência completa.</p>'));
     void publicCollection('public_members', 300).then(members => {
       const arrivals = members.map(({ fields }) => ({ nick: valueOf(fields.name) || valueOf(fields.nick), cargo: valueOf(fields.cargo), date: valueOf(fields.dataEntrada), status: valueOf(fields.status) }))
         .filter(item => item.nick && item.date && String(item.status).toLowerCase() === 'ativo')
@@ -162,7 +194,18 @@
     const rank = state.groups.filter(g => g.id !== 9 && g.id !== 721 && g.id !== 110).at(-1) || state.groups[0];
     app.innerHTML = `<div class="page"><header class="desktop-header nexus-header-horizon" aria-label="Cabeçalho principal"><div class="nexus-horizon-shell"><a href="#inicio" class="nexus-horizon-brand" data-action="nav" data-value="inicio" aria-label="NEXUS - Página inicial"><span class="nexus-pixel-mark"><img src="${ASSET}logo-n.png" alt=""></span><span class="nexus-horizon-brand-copy"><strong>NEXUS</strong><small>Conhecimento em movimento</small></span></a><nav class="top-nav-menu nexus-horizon-nav${state.mobileOpen ? ' active' : ''}" aria-label="Navegação principal"><ul><li><a href="#inicio" data-action="nav" data-value="inicio" class="${state.view === 'inicio' ? 'is-current' : ''}"><span>Início</span></a></li><li class="dropdown"><a href="#central"><span>Central</span><i class="fa-solid fa-chevron-down dropdown-icon" aria-hidden="true"></i></a><ul class="dropdown-menu"><li><a href="#scripts" data-action="nav" data-value="scripts">Scripts de aula</a></li><li><a href="${SITE}/companhia" target="_blank" rel="noopener noreferrer">Companhia</a></li><li><a href="${SITE}/grupos" target="_blank" rel="noopener noreferrer">Central de Grupos</a></li></ul></li><li class="dropdown"><a href="#diario"><span>Diário Oficial</span><i class="fa-solid fa-chevron-down dropdown-icon" aria-hidden="true"></i></a><ul class="dropdown-menu"><li><a href="#documentos" data-action="nav" data-value="documentos">Documentos</a></li><li><a href="${SITE}/transparencia/propostas" target="_blank" rel="noopener noreferrer">Transparência de Propostas</a></li><li><a href="${SITE}/transparencia/promocoes" target="_blank" rel="noopener noreferrer">Transparência de Promoções</a></li></ul></li><li><a href="#atalhos-oficiais" data-action="atalhos">Atalhos oficiais</a></li></ul></nav><div class="nexus-horizon-actions"><a href="${SITE}/busca" target="_blank" rel="noopener noreferrer" aria-label="Pesquisar membro"><i class="fa-solid fa-magnifying-glass"></i></a><span class="nexus-forum-user"><span class="nexus-forum-avatar">${escape(state.user.nick.slice(0,1).toUpperCase())}</span><span><strong>${escape(state.user.nick)}</strong><small>${escape(rank.cargo)}</small></span></span></div><button class="menu-toggle nexus-horizon-toggle${state.mobileOpen ? ' active' : ''}" type="button" data-action="menu" aria-label="${state.mobileOpen ? 'Fechar' : 'Abrir'} menu" aria-expanded="${state.mobileOpen}"><span></span><span></span><span></span></button></div></header><main id="main-content" class="content ${['inicio','scripts'].includes(state.view) ? 'content-home' : ''} ${state.view === 'inicio' ? 'home-v3' : ''}">${body()}</main>${footer()}</div>`;
     if (state.view === 'script') void loadScript(state.script.id);
+    if (state.view === 'documento') void loadDocument(state.document.id);
     if (state.view === 'inicio') void loadHomeData();
+  }
+  async function loadDocument(id) {
+    const content = document.getElementById('public-document-content');
+    try {
+      const response = await fetch(`${FIRESTORE}/documentos/${encodeURIComponent(id)}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error('Documento indisponível no momento.');
+      const fields = (await response.json()).fields || {};
+      if (state.view !== 'documento' || state.document?.id !== id) return;
+      content.innerHTML = safeDocumentHtml(valueOf(fields.conteudo) || 'Este documento ainda não possui conteúdo.');
+    } catch (error) { content.textContent = error.message; content.classList.add('error'); }
   }
   async function loadScript(id) {
     const content = document.getElementById('script-content');
@@ -182,6 +225,7 @@
     event.preventDefault();
     if (target.dataset.action === 'menu') { state.mobileOpen = !state.mobileOpen; render(); return; }
     if (target.dataset.action === 'atalhos') { state.view = 'inicio'; state.mobileOpen = false; render(); document.getElementById('atalhos-oficiais')?.scrollIntoView(); return; }
+    if (target.dataset.action === 'documento') { state.document = DOCUMENTS.find(d => d.id === target.dataset.value); state.view = 'documento'; }
     if (target.dataset.action === 'script') { state.script = SCRIPTS.find(s => s.id === target.dataset.value); state.view = 'script'; }
     if (target.dataset.action === 'nav') { state.view = target.dataset.value; state.mobileOpen = false; }
     render();

@@ -16086,6 +16086,19 @@ body.header-compact .login-popup { top: 66px; }
 .mural-section .mural-title-wrapper{max-width:760px;}
 .mural-section .section-title{font-size:clamp(2.8rem,5.6vw,5rem);line-height:1.05;}
 .mural-section .mural-board{width:100%;}
+.documents-grid .document-card{width:100%;color:inherit;text-align:left;cursor:pointer;}
+.public-document-content{width:min(100%,1200px);margin:1rem auto 3rem;padding:clamp(1.5rem,3vw,3rem);border:1px solid #e9a9f133;border-radius:20px;background:#24102d;color:#f8effa;line-height:1.75;overflow-wrap:anywhere;}
+.public-document-content h1,.public-document-content h2,.public-document-content h3{margin:1.5em 0 .6em;line-height:1.2;}
+.public-document-content h1:first-child,.public-document-content h2:first-child{margin-top:0;}
+.public-document-content p,.public-document-content ul,.public-document-content ol{margin:.75em 0;}
+.public-document-content a{color:#e7a9ed;text-decoration:underline;}
+.public-document-content table{width:100%;border-collapse:collapse;display:block;overflow-x:auto;}
+.public-document-content th,.public-document-content td{padding:.6rem;border:1px solid #e9a9f133;}
+.promotion-showcase-track .forum-promotion-card{display:flex;align-items:center;gap:1rem;min-width:200px;padding:1rem;border:1px solid #ffffff29;border-radius:16px;background:#ffffff0a;color:#fff;}
+.forum-promotion-card img{width:64px;height:76px;object-fit:cover;object-position:top;image-rendering:pixelated;}
+.forum-promotion-card div{display:flex;flex-direction:column;gap:.35rem;}
+.forum-promotion-card strong{font-size:.95rem;overflow-wrap:anywhere;}
+.forum-promotion-card span{color:#eac9ec;font-size:.75rem;line-height:1.4;}
 @media(max-width:700px){
   .home-v3 .container{width:calc(100% - 32px);}
   .mural-section{padding-block:clamp(3.5rem,10vw,6rem);}
