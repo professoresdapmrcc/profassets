@@ -321,6 +321,20 @@ async function abrirDocumento(index) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+    const pagina = document.querySelector('.stage > .page');
+    const painel = pagina?.querySelector('.panel');
+    const cabecalho = painel?.querySelector('.panel-header');
+    const conteudo = document.getElementById('corpo-script');
+    if (pagina && painel && cabecalho && conteudo) {
+        pagina.classList.add('course-page', 'course-cac');
+        painel.className = 'course-content-card';
+        const hero = document.createElement('section');
+        hero.className = 'course-hero';
+        cabecalho.className = 'course-hero-copy';
+        hero.appendChild(cabecalho);
+        pagina.insertBefore(hero, painel);
+        conteudo.classList.add('course-content');
+    }
     document.querySelector('.sidebar-nav')?.addEventListener('click', event => {
         if (event.target.closest('a[href="#"]')) event.preventDefault();
     });
