@@ -23,6 +23,71 @@
 .forum-promotion-card div{display:flex;flex-direction:column;gap:.35rem;}
 .forum-promotion-card strong{font-size:.95rem;overflow-wrap:anywhere;}
 .forum-promotion-card span{color:#eac9ec;font-size:.75rem;line-height:1.4;}
+
+/* Páginas internas do Nexus no fórum. */
+.forum-courses .courses-hero{min-height:470px;display:flex;align-items:center;padding:clamp(5rem,8vw,7rem) 24px clamp(3.5rem,6vw,5rem);}
+.forum-courses .courses-hero-inner{width:min(1280px,100%);grid-template-columns:minmax(0,1fr) 340px;gap:clamp(2rem,7vw,7rem);}
+.forum-courses .courses-hero-copy h1{font-size:clamp(3rem,6vw,6rem);line-height:.96;}
+.forum-courses .courses-hero-copy>p:not(.courses-kicker){font-size:1rem;max-width:590px;}
+.forum-courses-jump{display:inline-flex;align-items:center;gap:.75rem;margin-top:2rem;padding:1rem 1.35rem;border:1px solid #db9fe5;border-radius:999px;background:#922f9e;color:#fff;text-decoration:none;font-size:.82rem;font-weight:800;}
+.forum-courses-jump:hover{background:#ab4ab6;color:#fff;text-decoration:none;}
+.forum-courses-board{display:flex;flex-direction:column;padding:2rem;border:1px solid #df9ce650;border-radius:20px;background:#32113b;box-shadow:0 25px 80px #0b031266;}
+.forum-courses-board>span{color:#e7b4ec;font-size:.65rem;font-weight:800;letter-spacing:.14em;}
+.forum-courses-board>strong{margin:.7rem 0 0;font-size:5rem;line-height:1;font-weight:900;letter-spacing:-.08em;}
+.forum-courses-board>small{color:#d5b8d9;font-size:.75rem;}
+.forum-courses-board>div{display:grid;gap:.15rem;margin-top:1.4rem;padding-top:1rem;border-top:1px solid #ffffff30;}
+.forum-courses-board>div>span{display:flex;justify-content:space-between;gap:1rem;padding:.35rem 0;color:#ead7ec;font-size:.76rem;}
+.forum-courses-board b{color:#f0b5f5;}
+.forum-courses .courses-catalog{width:100%;padding:clamp(4rem,7vw,7rem) 24px 7rem;}
+.forum-courses .courses-catalog-inner{width:min(1280px,100%);margin:auto;}
+.forum-courses .courses-section-heading{display:flex;align-items:end;justify-content:space-between;gap:2rem;}
+.forum-courses .courses-section-heading h2{font-size:clamp(2.2rem,4vw,4rem);line-height:1;}
+.forum-courses .courses-section-heading>p{max-width:300px;color:#c9b0cf;font-size:.82rem;line-height:1.6;}
+.forum-courses .course-filters{display:flex;flex-wrap:wrap;gap:.6rem;margin:2.5rem 0 1.7rem;}
+.forum-courses .course-filter{padding:.8rem 1.15rem;border:1px solid #c18ac64a;border-radius:999px;background:#ffffff08;color:#dcc6df;font-size:.8rem;font-weight:750;}
+.forum-courses .course-filter:hover,.forum-courses .course-filter.is-active{border-color:#d997e3;background:#6e2c78;color:#fff;}
+.forum-courses .course-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;}
+.forum-courses .course-card{position:relative;display:grid;grid-template-rows:auto auto 1fr auto;min-height:270px;width:100%;padding:1.5rem;overflow:hidden;border:1px solid #e9a9f133;border-radius:16px;background:#301638;color:#fff;text-align:left;cursor:pointer;transition:transform .2s,border-color .2s,background .2s;}
+.forum-courses .course-card:hover{transform:translateY(-4px);border-color:#e9a9f17a;background:#3a2044;}
+.forum-courses .course-card--coord{border-top-color:#c9a7f2;}
+.forum-courses .course-card--grad{border-top-color:#e8b84f;}
+.forum-courses .course-card--da{border-top-color:#c784d1;}
+.forum-courses .course-code{position:relative;z-index:1;color:#eab7ef;font-size:.7rem;font-weight:900;letter-spacing:.08em;}
+.forum-courses .course-icon{position:absolute;top:1.4rem;right:1.5rem;color:#e8b5ed;font-size:1.3rem;}
+.forum-courses .course-card-copy{display:flex;align-self:end;flex-direction:column;gap:.55rem;margin:2.8rem 0 1.5rem;}
+.forum-courses .course-card-copy small{color:#dba1e4;font-size:.64rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;}
+.forum-courses .course-card-copy strong{font-size:clamp(1.15rem,1.7vw,1.5rem);line-height:1.15;}
+.forum-courses .course-card-copy>span{color:#d4bdd8;font-size:.78rem;line-height:1.5;}
+.forum-courses .course-audience{align-self:end;width:max-content;padding:.45rem .7rem;border:1px solid #ffffff25;border-radius:999px;color:#e6d0e9;font-size:.66rem;font-weight:800;}
+.forum-courses .course-arrow{position:absolute;right:1.5rem;bottom:1.65rem;color:#dba1e4;}
+.forum-script-page{width:min(1060px,100%);margin:0 auto;padding:0 0 5rem;}
+.forum-script-heading{padding:clamp(1.5rem,4vw,3rem);border:1px solid #e9a9f133;border-radius:20px;background:linear-gradient(135deg,#33123e,#23102d);}
+.forum-script-heading>span{display:block;margin:1.7rem 0 .5rem;color:#df9ee9;font-size:.7rem;font-weight:850;letter-spacing:.1em;text-transform:uppercase;}
+.forum-script-heading h1{max-width:800px;margin:0 0 1rem;font-size:clamp(2rem,4vw,3.8rem);line-height:1.04;}
+.forum-script-heading p{max-width:700px;margin:0;color:#d5bfd9;line-height:1.6;}
+.forum-back-link{padding:0;border:0;background:none;color:#e5a9e9;font-size:.8rem;font-weight:800;}
+.forum-back-link i{margin-right:.4rem;}
+.forum-script-paper{margin-top:1rem;padding:clamp(1.5rem,4vw,3.5rem);border:1px solid #e9a9f133;border-radius:20px;background:#24102d;color:#f5e8f6;line-height:1.75;overflow-wrap:anywhere;}
+.forum-script-paper [hidden]{display:none!important;}
+.forum-script-paper h2,.forum-script-paper h3{margin:1.8rem 0 .7rem;color:#fff;line-height:1.2;}
+.forum-script-paper p,.forum-script-paper ul{margin:.7rem 0;}
+.forum-script-paper details{padding:1rem 1.25rem;border:1px solid #e9a9f133;border-radius:12px;background:#ffffff08;}
+.forum-script-paper summary{cursor:pointer;font-weight:800;}
+.forum-script-paper summary h2{display:inline;margin:0;font-size:1.1rem;}
+.forum-script-paper button{margin:.5rem .5rem .5rem 0;padding:.7rem 1.1rem;border:1px solid #d997e3;border-radius:10px;background:#6e2c78;color:#fff;font:inherit;font-weight:800;cursor:pointer;}
+.forum-script-paper button[aria-pressed="true"]{background:#a441b4;}
+.forum-script-paper a{color:#edb5f4;text-decoration:underline;}
+.forum-script-paper img{max-width:100%;height:auto;}
+.forum-script-paper table{width:100%;border-collapse:collapse;}
+.forum-script-paper th,.forum-script-paper td{padding:.5rem;border:1px solid #e9a9f133;}
+.forum-courses .courses-eyebrow{margin:0 0 .5rem;}
+.forum-courses .courses-section-heading h2{margin:0;}
+.documents-page .documents-hero-copy{min-height:240px;background:linear-gradient(130deg,#32113d,#24102d);}
+.documents-page .documents-grid{gap:1rem;}
+.documents-page .document-card{min-height:205px;padding:1.5rem;border-radius:16px;}
+.documents-page .document-card:hover{background:#3b1d45;}
+@media(max-width:1000px){.forum-courses .courses-hero-inner{grid-template-columns:1fr 290px;}.forum-courses .course-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:700px){.forum-courses .courses-hero{padding:5rem 20px 3rem;}.forum-courses .courses-hero-inner{grid-template-columns:1fr;}.forum-courses-board{display:none;}.forum-courses .courses-catalog{padding:3.5rem 16px 5rem;}.forum-courses .courses-section-heading{display:block;}.forum-courses .course-grid{grid-template-columns:1fr;}.forum-courses .course-card{min-height:210px;}.forum-courses .course-card-copy{margin:2rem 0 1rem;}.forum-courses .course-filter{padding:.7rem .9rem;}.forum-script-page{padding-bottom:2rem;}}
 @media(max-width:700px){
   .home-v3 .container{width:calc(100% - 32px);}
   .mural-section{padding-block:clamp(3.5rem,10vw,6rem);}

@@ -14,17 +14,24 @@
     { id: 110, path: '/g110-grupamento-de-acoes-taticas-especiais', cargo: 'GATE' },
   ];
   const SCRIPTS = [
-    { id: 'da-teste-admissao', title: 'Teste de Admissão do DA' },
-    { id: 'cac', title: 'Curso de Aperfeiçoamento Comunicativo' },
-    { id: 'cro', title: 'Curso de Revisão Ortográfica' },
-    { id: 'cap', title: 'Curso de Aperfeiçoamento de Praças' },
-    { id: 'acl', title: 'Avaliação de Conhecimento Linguístico' },
-    { id: 'grad1', title: 'Script de Graduadores I' },
-    { id: 'grad2', title: 'Script de Graduadores II' },
-    { id: 'acompanhamento', title: 'Acompanhamento' },
-    { id: 'orientacao', title: 'Orientação' },
-    { id: 'cop', title: 'COP' },
-    { id: 'cda', title: 'CDA' },
+    { id: 'cac', code: 'CAC', track: 'professores', title: 'Aperfeiçoamento Comunicativo', description: 'Comunicação clara para aplicar o curso.', audience: 'Sargentos+', icon: 'fa-comments' },
+    { id: 'cro', code: 'CRO', track: 'professores', title: 'Revisão Ortográfica', description: 'Escrita e orientação com precisão.', audience: 'Cabos+', icon: 'fa-spell-check' },
+    { id: 'cap', code: 'CAP', track: 'professores', title: 'Aperfeiçoamento de Praças', description: 'Preparação para a próxima etapa.', audience: 'Subtenentes', icon: 'fa-user-graduate' },
+    { id: 'acl', code: 'ACL', track: 'professores', title: 'Conhecimento Linguístico', description: 'Avaliação de domínio da linguagem.', audience: 'Cabos+', icon: 'fa-language' },
+    { id: 'cop', code: 'COP', track: 'coordenadores', title: 'Oratória Pública', description: 'Comunicação diante do público.', audience: 'Aspirantes+', icon: 'fa-bullhorn' },
+    { id: 'cda', code: 'CDA', track: 'coordenadores', title: 'Desenvolvimento Argumentativo', description: 'Construção e defesa de ideias.', audience: 'Subtenentes+', icon: 'fa-message' },
+    { id: 'orientacao', code: 'ORI', track: 'coordenadores', title: 'Orientações', description: 'Acompanhamento da evolução dos professores.', audience: 'Professores', icon: 'fa-compass' },
+    { id: 'acompanhamento', code: 'ACO', track: 'coordenadores', title: 'Acompanhamento de Aula', description: 'Observação e devolutiva de aulas.', audience: 'Professores', icon: 'fa-chalkboard-user' },
+    { id: 'grad1', code: 'G.I', track: 'graduadores', title: 'Graduação I', description: 'Primeira etapa de aperfeiçoamento.', audience: 'Professores', icon: 'fa-medal' },
+    { id: 'grad2', code: 'G.II', track: 'graduadores', title: 'Graduação II', description: 'Formação avançada de coordenadores.', audience: 'Coordenadores', icon: 'fa-award' },
+    { id: 'da-teste-admissao', code: 'DA', track: 'aplicacao', title: 'Teste de Admissão do DA', description: 'Roteiro de admissão da Companhia.', audience: 'Aplicadores', icon: 'fa-clipboard-check' },
+  ];
+  const SCRIPT_TRACKS = [
+    { id: 'all', label: 'Todos' },
+    { id: 'professores', label: 'Professores' },
+    { id: 'coordenadores', label: 'Coordenadores' },
+    { id: 'graduadores', label: 'Graduadores' },
+    { id: 'aplicacao', label: 'Aplicação' },
   ];
   const DOCUMENTS = [
     { id: 'regimento', title: 'Regimento Interno' },
@@ -39,7 +46,7 @@
     { name: 'Comissão de Desenvolvimento Cultural', code: 'CDC', image: 'cdc-imagem.png', label: 'CULTURA', description: 'Ideias e histórias que aproximam pessoas.' },
   ];
   const app = document.getElementById('app');
-  const state = { user: null, groups: [], view: 'inicio', script: null, mobileOpen: false, document: null };
+  const state = { user: null, groups: [], view: 'inicio', script: null, scriptFilter: 'all', mobileOpen: false, document: null };
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   const normalized = value => String(value || '').normalize('NFC').trim().toLocaleLowerCase('pt-BR');
   const field = (html, key) => {
@@ -110,11 +117,16 @@
     <section id="mural" class="mural-section"><div class="container"><div class="mural-header"><div class="mural-title-wrapper"><p class="eyebrow">Álbum coletivo</p><h2 class="section-title">Memórias que merecem ficar na <em>parede.</em></h2><p class="mural-subtitle">Retratos espontâneos, grandes conquistas e histórias que só quem viveu entende.</p></div></div><div class="mural-board"><div class="board-caption"><span>PROF • MEMÓRIAS</span><strong>Arquivo vivo</strong></div><div class="photo-grid" id="home-photos">Consultando mural…</div></div></div></section>
     <details id="atalhos-oficiais" class="subforum-page"><summary class="subforum-hero"><span>CENTRAL DE NAVEGAÇÃO</span><h2>Atalhos oficiais</h2><p>Documentos, ferramentas e links do fórum em um só lugar.</p></summary><nav class="subforum-sections"><a href="https://www.policiarcc.com/t32243-prof-requerimentos-da-companhia">Requerimentos</a><a href="https://www.policiarcc.com/t35734-prof-ouvidoria">Ouvidoria</a><a href="https://www.policiarcc.com/t35035-prof-lista-de-membros">Lista de membros</a></nav></details>`;
   }
+  function renderCourses() {
+    const visible = SCRIPTS.filter(script => state.scriptFilter === 'all' || script.track === state.scriptFilter);
+    const trackName = id => SCRIPT_TRACKS.find(track => track.id === id)?.label || 'Aplicação';
+    return `<div class="courses-page forum-courses"><section class="courses-hero"><div class="courses-hero-grid"></div><div class="courses-hero-inner"><div class="courses-hero-copy"><p class="courses-kicker"><span></span>Central NEXUS / Cursos</p><h1>Conhecimento em<br><strong>modo de aplicação.</strong></h1><p>Scripts e graduações organizados pela função que aplica cada conteúdo.</p><a class="forum-courses-jump" href="#catalogo-cursos">Ver scripts <i class="fa-solid fa-arrow-down" aria-hidden="true"></i></a></div><div class="forum-courses-board"><span>ACADEMIA NEXUS</span><strong>${SCRIPTS.length}</strong><small>roteiros em cinco áreas</small><div>${SCRIPT_TRACKS.slice(1).map(track => `<span>${track.label}<b>${SCRIPTS.filter(script => script.track === track.id).length.toString().padStart(2,'0')}</b></span>`).join('')}</div></div></div></section><section class="courses-catalog" id="catalogo-cursos"><div class="courses-catalog-inner"><header class="courses-section-heading"><div><p class="courses-eyebrow">Scripts de aula</p><h2>Escolha o roteiro.</h2></div><p>Filtre por cargo ou veja todos os conteúdos.</p></header><div class="course-filters" role="group" aria-label="Filtrar scripts por cargo">${SCRIPT_TRACKS.map(track => `<button type="button" class="course-filter${state.scriptFilter === track.id ? ' is-active' : ''}" data-action="script-filter" data-value="${track.id}" aria-pressed="${state.scriptFilter === track.id}">${track.label}</button>`).join('')}</div><div class="course-grid">${visible.map(script => `<button type="button" class="course-card course-card--${script.track === 'professores' ? 'prof' : script.track === 'coordenadores' ? 'coord' : script.track === 'graduadores' ? 'grad' : 'da'}" data-action="script" data-value="${script.id}"><span class="course-code">${script.code}</span><i class="fa-solid ${script.icon} course-icon" aria-hidden="true"></i><span class="course-card-copy"><small>Trilha ${trackName(script.track)}</small><strong>${escape(script.title)}</strong><span>${escape(script.description)}</span></span><span class="course-audience">${escape(script.audience)}</span><i class="fa-solid fa-arrow-up-right-from-square course-arrow" aria-hidden="true"></i></button>`).join('')}</div></div></section></div>`;
+  }
   function body() {
-    if (state.view === 'scripts') return `<div class="courses-page"><section class="courses-hero"><div class="courses-hero-grid"></div><div class="courses-hero-inner"><div class="courses-hero-copy"><p class="courses-kicker"><span></span>Companhia dos Professores</p><h1>Scripts de <strong>aula.</strong></h1><p>Roteiros oficiais publicados para consulta. Escolha um script para ler.</p></div><div class="courses-orbit-map"><div class="courses-orbit courses-orbit--outer"></div><div class="courses-orbit courses-orbit--inner"></div><div class="courses-orbit-core"><img src="https://nexusprof.netlify.app/imgs/logo-n.png" alt=""><strong>NEXUS</strong></div></div></div></section><section class="courses-catalog"><h2>Roteiros disponíveis</h2><div class="grid">${SCRIPTS.map(s => card(s.title, 'Abrir roteiro', 'script', s.id)).join('')}</div></section></div>`;
+    if (state.view === 'scripts') return renderCourses();
     if (state.view === 'documentos') return `<div class="documents-page"><section class="documents-hero"><div class="documents-hero-copy"><span class="documents-kicker">ARQUIVO OFICIAL</span><h1>Documentações</h1><p>Consulte os documentos oficiais da Companhia dos Professores em um só lugar.</p></div></section><div class="documents-toolbar"><strong>Documentos oficiais</strong><p>Conteúdo oficial atualizado diretamente no Firebase.</p></div><section class="documents-grid">${DOCUMENTS.map(d => `<button class="document-card" type="button" data-action="documento" data-value="${escape(d.id)}"><span class="document-card-copy"><span>COMPANHIA DOS PROFESSORES</span><strong>${escape(d.title)}</strong><small>Consultar documento</small></span><span class="document-card-action">Ler documento ↗</span></button>`).join('')}</section></div>`;
     if (state.view === 'documento') return `<div class="documents-page"><section class="documents-hero"><div class="documents-hero-copy"><span class="documents-kicker">DOCUMENTO OFICIAL</span><h1>${escape(state.document?.title || 'Documento')}</h1><p>Conteúdo publicado pela Companhia dos Professores.</p></div></section><div class="documents-toolbar"><button class="action" data-action="nav" data-value="documentos">Voltar aos documentos</button></div><article class="public-document-content" id="public-document-content" aria-live="polite">Carregando documento…</article></div>`;
-    if (state.view === 'script') return `<div class="script-head"><h1>${escape(state.script?.title || 'Script')}</h1><button class="action" data-action="nav" data-value="scripts">Voltar aos scripts</button></div><p class="lead" id="script-subtitle"></p><div class="script-body" id="script-content" aria-live="polite">Carregando script…</div>`;
+    if (state.view === 'script') return `<div class="forum-script-page"><div class="forum-script-heading"><button class="forum-back-link" data-action="nav" data-value="scripts"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Todos os scripts</button><span>${escape(state.script?.code || '')} · ${escape(SCRIPT_TRACKS.find(track => track.id === state.script?.track)?.label || '')}</span><h1>${escape(state.script?.title || 'Script')}</h1><p id="script-subtitle"></p></div><div class="forum-script-paper" id="script-content" aria-live="polite">Carregando script…</div></div>`;
     return `<section class="hero-section"><div class="hero-glow one"></div><div class="hero-glow two"></div><div class="hero-content"><div class="hero-copy"><p class="eyebrow">Companhia dos Professores • RCC</p><h1>Conhecimento que <em>conecta.</em><br>Pessoas que transformam.</h1><p class="hero-lead">Um espaço feito para compartilhar saberes, desenvolver talentos e fortalecer quem ensina e aprende todos os dias.</p><div class="hero-actions"><a class="hero-primary" href="#tour-start">Explorar o NEXUS ↓</a><button class="hero-secondary" data-action="nav" data-value="scripts">Explorar cursos</button></div></div><div class="hero-visual" aria-label="Identidade visual NEXUS"><div class="hero-orbit"></div><div class="hero-logo-card"><span>NEXUS</span><img src="${ASSET}logo.png" alt="Logo NEXUS"><small>Conhecimento em movimento</small></div><img class="hero-character" src="${ASSET}personagem-hero.png" alt="Personagem em pixel art"><img class="hero-star" src="${ASSET}estrela-hero.png" alt=""><div class="hero-note"><strong>Ensinar inspira.</strong> Aprender transforma.</div></div></div></section>${homeSections()}`;
   }
   function footer() {
@@ -143,6 +155,37 @@
               child.target = '_blank';
             }
           } catch { /* Endereço inválido permanece sem link. */ }
+        }
+        walk(child);
+      }
+    };
+    walk(template.content);
+    return template.innerHTML;
+  }
+  function safeScriptHtml(source) {
+    const template = document.createElement('template');
+    template.innerHTML = String(source || '');
+    const allowed = new Set(['P','BR','B','STRONG','I','EM','U','S','H1','H2','H3','H4','H5','H6','UL','OL','LI','BLOCKQUOTE','TABLE','THEAD','TBODY','TR','TH','TD','DIV','SPAN','A','HR','IMG','SMALL','DETAILS','SUMMARY','BUTTON']);
+    const walk = node => {
+      for (const child of [...node.children]) {
+        if (!allowed.has(child.tagName)) { child.remove(); continue; }
+        const href = child.getAttribute('href');
+        const src = child.getAttribute('src');
+        const alt = child.getAttribute('alt');
+        const choice = child.getAttribute('onclick')?.match(/^alternarAula\(['"](slide|habbo)['"]\)$/)?.[1];
+        const className = child.getAttribute('class');
+        const id = child.getAttribute('id');
+        const hidden = /display\s*:\s*none/i.test(child.getAttribute('style') || '');
+        for (const attr of [...child.attributes]) child.removeAttribute(attr.name);
+        if (className) child.className = className.replace(/[^\w\s-]/g, '');
+        if (id) child.id = id.replace(/[^\w-]/g, '');
+        if (hidden) child.hidden = true;
+        if (choice && child.tagName === 'BUTTON') { child.type = 'button'; child.dataset.action = 'script-choice'; child.dataset.value = choice; }
+        if (child.tagName === 'A' && href) {
+          try { const url = new URL(href, location.href); if (['http:', 'https:'].includes(url.protocol)) { child.href = url.href; child.target = '_blank'; child.rel = 'noopener noreferrer'; } } catch { /* Link inválido. */ }
+        }
+        if (child.tagName === 'IMG' && src) {
+          try { const url = new URL(src, location.href); if (url.protocol === 'https:') { child.src = url.href; child.loading = 'lazy'; child.alt = alt || ''; } else child.remove(); } catch { child.remove(); }
         }
         walk(child);
       }
@@ -216,7 +259,7 @@
       if (state.script?.id !== id) return;
       document.querySelector('.content h1').textContent = fields.titulo?.stringValue || state.script.title;
       document.getElementById('script-subtitle').textContent = fields.subtitulo?.stringValue || '';
-      content.textContent = fields.conteudo?.stringValue || 'Este script ainda não possui conteúdo.';
+      content.innerHTML = safeScriptHtml(fields.conteudo?.stringValue || 'Este script ainda não possui conteúdo.');
     } catch (error) { content.textContent = error.message; content.classList.add('error'); }
   }
   app.addEventListener('click', event => {
@@ -224,6 +267,15 @@
     if (!target) return;
     event.preventDefault();
     if (target.dataset.action === 'menu') { state.mobileOpen = !state.mobileOpen; render(); return; }
+    if (target.dataset.action === 'script-filter') { state.scriptFilter = target.dataset.value; render(); document.getElementById('catalogo-cursos')?.scrollIntoView(); return; }
+    if (target.dataset.action === 'script-choice') {
+      const choice = target.dataset.value;
+      for (const button of app.querySelectorAll('[data-action="script-choice"]')) button.setAttribute('aria-pressed', String(button === target));
+      for (const panel of app.querySelectorAll('#conteudo-slide, #conteudo-habbo')) panel.hidden = panel.id !== `conteudo-${choice}`;
+      const finalSection = app.querySelector('#secao-final');
+      if (finalSection) finalSection.hidden = false;
+      return;
+    }
     if (target.dataset.action === 'atalhos') { state.view = 'inicio'; state.mobileOpen = false; render(); document.getElementById('atalhos-oficiais')?.scrollIntoView(); return; }
     if (target.dataset.action === 'documento') { state.document = DOCUMENTS.find(d => d.id === target.dataset.value); state.view = 'documento'; }
     if (target.dataset.action === 'script') { state.script = SCRIPTS.find(s => s.id === target.dataset.value); state.view = 'script'; }
