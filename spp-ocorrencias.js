@@ -50,7 +50,7 @@ const SPP_APP_MARKUP = String.raw`<a class="skip-link" href="#main">Ir para o fo
             <div class="section-head">
               <div>
               <h2 id="letter-title">1. Selecione a carta</h2>
-              <p>A escolha é manual e não será alterada pela ação sugerida na planilha.</p>
+              <p>Confira o tipo de carta antes de enviar.</p>
               </div>
             </div>
             <div class="letter-select-wrap">
@@ -128,8 +128,9 @@ const SPP_APP_MARKUP = String.raw`<a class="skip-link" href="#main">Ir para o fo
       <div class="modal-review-content">
         <div id="reviewList" class="review-list"></div>
         <div class="flow-preview" aria-label="Ordem planejada do envio">
-          <div class="flow-item"><span>01</span><strong>Enviar a carta por Mensagem Privada</strong></div>
-          <div class="flow-item"><span>02</span><strong>Registrando ocorrência no sistema...</strong></div>
+          <div class="flow-item"><span>01</span><strong>Publicar no Quadro de Erros e Advertências</strong></div>
+          <div class="flow-item"><span>02</span><strong>Enviar a carta por Mensagem Privada</strong></div>
+          <div class="flow-item"><span>03</span><strong>Registrar a ocorrência no sistema</strong></div>
         </div>
         <div class="modal-actions">
           <button id="cancelModal" class="btn btn-secondary" type="button">Voltar e editar</button>
@@ -178,6 +179,8 @@ const CARTAS_ORIGINAIS = Object.freeze({
 
     const PERMISSION = 'Serviço de Proteção dos Professores';
     const SPP_DEPLOYMENT = { firebaseRulesReady: true };
+    const TOPIC_ID = '32246';
+    const TOPIC_URL = `https://www.policiarcc.com/t${TOPIC_ID}-?view=newest`;
     const OUTBOX_URL = 'https://www.policiarcc.com/privmsg?folder=outbox';
     const LETTERS = Object.freeze({
       'Aviso': { type: 'erro', punishment: 'ERRO', title: 'AVISO' },
@@ -274,8 +277,19 @@ const CARTAS_ORIGINAIS = Object.freeze({
       const definition = LETTERS[letter];
       const reason = data.ocorrencia || data.comentarios || comments;
       if (!reason) throw new Error('Preencha os comentários da ocorrência.');
+      const caseDate = [data.dataFiscalizada, data.dataAbertura].join(' ').match(/\b\d{2}\/\d{2}\/\d{4}\b/)?.[0];
+      const board = [
+        `[font=Poppins][size=18][center][color=#560c7e][b]${definition.punishment}[/b][/color][/center][/size]`,
+        '',
+        `[justify][b]Cargo e nick:[/b] ${bbText(data.cargo)} ${bbText(data.infrator)}`,
+        `[b]Motivo(s):[/b] ${bbText(reason)}`,
+        `[b]Data:[/b] ${bbText(caseDate || date || formatDate(new Date()))}`,
+        `[b]Permissão:[/b] ${PERMISSION}`,
+        '[/justify][/font]'
+      ].join('\n');
       return {
         subject: `[SPP] CARTA DE ${definition.title}`,
+        board,
         letter: fillOriginalLetter(snapshot)
       };
     }
@@ -297,7 +311,7 @@ const CARTAS_ORIGINAIS = Object.freeze({
       if (!response.ok) throw new Error(`O fórum não confirmou ${kind}. Confira o fórum antes de repetir.`);
       const html = await response.text();
       const text = new DOMParser().parseFromString(html, 'text/html').body.textContent.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-      const confirmed = /mensagem (?:foi )?(?:enviada|publicada|registrada)(?: com sucesso)?|your message has been (?:sent|entered)|message (?:has been )?sent successfully/.test(text);
+      const confirmed = /mensagem (?:foi )?(?:enviada|publicada|registrada|inserida)(?: com sucesso)?|your message has been (?:sent|entered)|message (?:has been )?sent successfully/.test(text);
       if (!confirmed || /\/login(?:\?|$)/.test(response.url)) throw new Error(`Não foi possível confirmar ${kind}. O processo foi interrompido. Verifique se a publicação existe antes de repetir.`);
     }
 
@@ -348,7 +362,9 @@ const CARTAS_ORIGINAIS = Object.freeze({
     const $ = (selector) => document.querySelector(selector);
     const $$ = (selector) => [...document.querySelectorAll(selector)];
     const form = $('#occurrenceForm');
+    const letterSelect = $('#letterSelect');
     const caseInput = $('#caseId');
+    const commentsInput = $('#comments');
     const caseStatus = $('#caseStatus');
     const caseData = $('#caseData');
     const searchButton = $('#searchButton');
@@ -427,6 +443,7 @@ const CARTAS_ORIGINAIS = Object.freeze({
     }
 
     async function searchCase() {
+      if (searchButton.disabled) return;
       const caseId = caseInput.value.trim().replace(/\s+/g, '').toUpperCase();
       caseInput.value = caseId;
       clearCase();
@@ -442,9 +459,10 @@ const CARTAS_ORIGINAIS = Object.freeze({
       setStatus('success', 'Consultando o Boletim de Ocorrências...');
 
       try {
-        const response = await fetch(`${API_URL}?caso=${encodeURIComponent(caseId)}`);
+        const response = await fetch(`${API_URL}?caso=${encodeURIComponent(caseId)}`, { cache: 'no-store' });
         if (!response.ok) throw new Error('A API não respondeu corretamente.');
         const payload = await response.json();
+        if (caseInput.value !== caseId) return;
 
         if (!payload.ok) {
           setStatus('error', payload.message || 'Não foi possível consultar esse caso.');
@@ -455,7 +473,7 @@ const CARTAS_ORIGINAIS = Object.freeze({
         state.caseData = { ...payload.data, cargo: cargoDefinido, infrator: payload.data.infrator };
         renderCase(state.caseData);
       } catch (error) {
-        setStatus('error', error.message || 'Não foi possível consultar o caso.');
+        if (caseInput.value === caseId) setStatus('error', error.message || 'Não foi possível consultar o caso.');
       } finally {
         searchButton.disabled = false;
         searchButton.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg> Consultar caso';
@@ -472,7 +490,10 @@ const CARTAS_ORIGINAIS = Object.freeze({
         ['Caso', data.caso],
         ['Planilha', data.planilha],
         ['Membro', `${data.cargo} ${data.infrator}`],
-        ['Permissão', 'Serviço de Proteção dos Professores']
+        ['Ocorrência', data.ocorrencia || data.comentarios || 'Não informada'],
+        ['Provas', data.provas || 'Não informadas'],
+        ['Comentários da carta', commentsInput.value.trim() || 'Sem comentários adicionais.'],
+        ['Permissão', PERMISSION]
       ];
       $('#reviewList').innerHTML = rows.map(([label, value]) => `<div class="review-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('');
       lastFocusedElement = document.activeElement;
@@ -503,8 +524,59 @@ const CARTAS_ORIGINAIS = Object.freeze({
       $('#modalDescription').textContent = 'Confira os dados e confirme para iniciar o envio.';
     }
 
+    async function sendOccurrence(key, draft) {
+      let operation = JSON.parse(localStorage.getItem(key) || 'null');
+      if (operation?.pending) {
+        const destination = operation.pending === 'board' ? 'o Quadro de Erros' : 'a caixa de envios';
+        throw new Error(`Um envio anterior ficou sem confirmação. Confira ${destination} antes de repetir.`);
+      }
+
+      if (!operation) {
+        const snapshot = {
+          ...draft,
+          date: formatDate(new Date())
+        };
+        if (snapshot.comments.length > 1000 || String(snapshot.data.ocorrencia || snapshot.data.comentarios || snapshot.comments).length > 1500) throw new Error('Comentários: máximo de 1000 caracteres. Ocorrência: máximo de 1500 caracteres.');
+        buildMessages(snapshot);
+        snapshot.author = await forumAuthor();
+        await connectFirebase();
+        operation = { id: `spp_${crypto.randomUUID()}`, snapshot, board: false, pm: false, firebase: false, pending: '' };
+        saveOperation(key, operation);
+      }
+
+      const messages = buildMessages(operation.snapshot);
+      // Registros concluídos pela versão que só enviava MP continuam concluídos.
+      if (!operation.board && !(operation.firebase && operation.board === undefined)) {
+        processingMessage.textContent = 'Publicando no Quadro de Erros e Advertências...';
+        const values = await forumForm(`/post?t=${TOPIC_ID}&mode=reply`);
+        values.set('t', TOPIC_ID); values.set('mode', 'reply'); values.set('post', 'Enviar');
+        values.set('message', messages.board);
+        operation.pending = 'board'; saveOperation(key, operation);
+        await postForum('/post', values, 'a postagem no quadro');
+        operation.board = true; operation.pending = ''; saveOperation(key, operation);
+      }
+
+      if (!operation.pm) {
+        processingMessage.textContent = 'Enviando a carta por Mensagem Privada...';
+        const values = await forumForm('/privmsg?mode=post');
+        values.set('folder', 'inbox'); values.set('mode', 'post'); values.set('post', '1');
+        values.set('username[]', operation.snapshot.data.infrator);
+        values.set('subject', messages.subject); values.set('message', messages.letter);
+        operation.pending = 'pm'; saveOperation(key, operation);
+        await postForum('/privmsg', values, 'o envio da carta');
+        operation.pm = true; operation.pending = ''; saveOperation(key, operation);
+      }
+
+      if (!operation.firebase) {
+        processingMessage.textContent = 'Registrando ocorrência...';
+        await persistOccurrence(operation.snapshot, operation);
+        operation.firebase = true; saveOperation(key, operation);
+      }
+      return operation;
+    }
+
     async function confirmSubmission() {
-      if (processingActive || !state.caseData || !LETTERS[state.letter]) return;
+      if (processingActive || !state.caseData || !Object.hasOwn(LETTERS, state.letter)) return;
       processingActive = true;
       modal.classList.add('processing');
       processingState.classList.add('visible');
@@ -517,51 +589,26 @@ const CARTAS_ORIGINAIS = Object.freeze({
         requireForum();
         if (!SPP_DEPLOYMENT.firebaseRulesReady) throw new Error('Envio bloqueado: a regra de gravação SPP no Firebase precisa ser publicada antes da ativação.');
         const key = operationKey(state.caseData, state.letter);
-        let operation = JSON.parse(localStorage.getItem(key) || 'null');
-        
-        if (operation?.pending) throw new Error('Um envio anterior ficou sem confirmação. Confira a caixa de envios antes de repetir.');
-        
-        if (!operation) {
-          const author = await forumAuthor();
-          await connectFirebase();
-          const cargoDefinido = getCargoDoCaso(state.caseData.caso);
-          const snapshot = {
-            data: { ...state.caseData, cargo: cargoDefinido, infrator: state.caseData.infrator },
-            letter: state.letter, comments: $('#comments').value.trim(), author
-          };
-          if (snapshot.comments.length > 1000 || String(snapshot.data.ocorrencia || snapshot.data.comentarios || snapshot.comments).length > 1500) throw new Error('Comentários: máximo de 1000 caracteres. Ocorrência: máximo de 1500 caracteres.');
-          buildMessages(snapshot);
-          operation = { id: `spp_${crypto.randomUUID()}`, snapshot, pm: false, firebase: false, pending: '' };
-          saveOperation(key, operation);
-        }
-        
-        const messages = buildMessages(operation.snapshot);
-        
-        if (!operation.pm) {
-          processingMessage.textContent = 'Enviando a carta por Mensagem Privada...';
-          const values = await forumForm('/privmsg?mode=post');
-          values.set('folder', 'inbox'); values.set('mode', 'post'); values.set('post', '1');
-          values.set('username[]', operation.snapshot.data.infrator);
-          values.set('subject', messages.subject); values.set('message', messages.letter);
-          operation.pending = 'pm'; saveOperation(key, operation);
-          await postForum('/privmsg', values, 'o envio da carta');
-          operation.pm = true; operation.pending = ''; saveOperation(key, operation);
-        }
-        
-        if (!operation.firebase) {
-          processingMessage.textContent = 'Registrando ocorrência...';
-          await persistOccurrence(operation.snapshot, operation);
-          operation.firebase = true; saveOperation(key, operation);
-        }
-        
+        const draft = { data: { ...state.caseData }, letter: state.letter, comments: commentsInput.value.trim() };
+        const locks = window.navigator.locks;
+        const operation = locks
+          ? await locks.request(key, { ifAvailable: true }, (lock) => {
+            if (!lock) throw new Error('Este envio já está em andamento em outra aba.');
+            return sendOccurrence(key, draft);
+          })
+          : await sendOccurrence(key, draft);
+
         let seconds = 5;
         processingTitle.textContent = 'Envio confirmado';
-        processingMessage.innerHTML = `Abrindo a caixa de mensagem em <span class="countdown-number">${seconds}</span>...`;
+        const status = operation.board ? 'Publicação no Quadro e MP confirmadas.' : 'MP e registro da ocorrência confirmados.';
+        processingMessage.innerHTML = `${status} Abrindo a caixa de envios em <span class="countdown-number">${seconds}</span>...
+          <br><a href="${OUTBOX_URL}" target="_blank" rel="noopener">Abrir caixa de envios</a>
+          ${operation.board ? ` · <a href="${TOPIC_URL}" target="_blank" rel="noopener">Abrir Quadro de Erros</a>` : ''}`;
 
         countdownTimer = setInterval(() => {
           seconds -= 1;
           if (seconds > 0) {
-            processingMessage.innerHTML = `Abrindo a caixa de mensagem em <span class="countdown-number">${seconds}</span>...`;
+            processingMessage.querySelector('.countdown-number').textContent = seconds;
             return;
           }
 
@@ -570,7 +617,6 @@ const CARTAS_ORIGINAIS = Object.freeze({
           modal.classList.add('processing-complete');
           modal.querySelector('.processing-spinner').hidden = true;
           processingMessage.textContent = 'Envio concluído. Abrindo a caixa de envios.';
-          processingMessage.insertAdjacentHTML('beforeend', `<br><a href="${OUTBOX_URL}" target="_blank" rel="noopener">Abrir caixa de envios</a>`);
           window.location.assign(OUTBOX_URL);
         }, 1000);
       } catch (error) {
@@ -584,26 +630,52 @@ const CARTAS_ORIGINAIS = Object.freeze({
       }
     }
 
-    $('#letterSelect').addEventListener('change', (event) => {
+    function selectLetter(letter) {
       const previousLetter = state.letter;
-      state.letter = event.target.value;
+      state.letter = Object.hasOwn(LETTERS, letter) ? letter : '';
+      letterSelect.value = state.letter;
       form.classList.toggle('has-letter', Boolean(state.letter));
       const preview = $('#selectedLetterPreview');
       if (state.letter) {
         preview.innerHTML = `<span>Carta selecionada</span><strong>${escapeHtml(state.letter)}</strong>`;
         preview.classList.add('visible');
         if (previousLetter && previousLetter !== state.letter) clearCase();
-        requestAnimationFrame(() => caseInput.focus());
       } else {
         preview.classList.remove('visible');
         clearCase();
       }
       updateUi();
+    }
+
+    async function prefillFromLink() {
+      const fragment = new URLSearchParams(window.location.hash.slice(1));
+      const params = fragment.has('caso') ? fragment : new URLSearchParams(window.location.search);
+      const caseId = params.get('caso');
+      const type = params.get('tipo');
+      const letter = type === 'aviso' ? 'Aviso' : type === 'notificacao' ? 'Notificação' : type;
+      if (!caseId || !Object.hasOwn(LETTERS, letter)) return;
+
+      selectLetter(letter);
+      caseInput.value = caseId;
+      commentsInput.value = params.get('comentario') || '';
+      const comments = commentsInput.value;
+      await searchCase();
+      if (state.letter === letter && commentsInput.value === comments) openModal();
+    }
+
+    letterSelect.addEventListener('change', (event) => {
+      selectLetter(event.target.value);
+      if (state.letter) requestAnimationFrame(() => caseInput.focus());
     });
 
     searchButton.addEventListener('click', searchCase);
     caseInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); searchCase(); } });
-    caseInput.addEventListener('input', () => { if (state.caseData && caseInput.value.toUpperCase() !== state.caseData.caso) clearCase(); });
+    caseInput.addEventListener('input', () => {
+      if (caseInput.value.toUpperCase() === state.caseData?.caso) return;
+      clearCase();
+      caseStatus.className = 'status';
+      caseStatus.textContent = '';
+    });
     reviewButton.addEventListener('click', openModal);
     $('#closeModal').addEventListener('click', closeModal);
     $('#cancelModal').addEventListener('click', closeModal);
@@ -612,3 +684,4 @@ const CARTAS_ORIGINAIS = Object.freeze({
     $('#demoConfirm').addEventListener('click', confirmSubmission);
     form.addEventListener('submit', (event) => event.preventDefault());
     updateUi();
+    void prefillFromLink();
