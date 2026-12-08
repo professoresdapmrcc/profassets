@@ -10,9 +10,9 @@
 @layer components {
   body { @apply antialiased; }
   .app-shell { @apply bg-[#120718] text-[#f8eff9]; grid-template-columns: 264px minmax(0,1fr); }
-  .sidebar { @apply border-r border-[#4d2b53] bg-[#1b0c22] px-4 py-6; }
+  .sidebar { @apply border-r border-[#4d2b53] bg-[#1b0c22] px-4 py-6; scrollbar-width: thin; scrollbar-color: #68436d transparent; }
   .brand { @apply mb-8 border-b border-[#4d2b53] pb-7; }
-  .brand-mark { @apply rounded-none bg-[#8b2c94] text-white; }
+  .brand-mark { @apply rounded-lg bg-[#8b2c94] text-white; box-shadow: 0 8px 24px #8b2c944d; }
   .brand strong { @apply text-base tracking-[.18em]; }
   .brand small { @apply text-[.55rem] tracking-[.14em] text-[#bb9ac1]; }
   .sidebar-nav { @apply gap-1; }
@@ -23,16 +23,18 @@
   .nav-item:hover { @apply border-[#75417e] bg-[#32153b] text-white; }
   .nav-item.active { @apply border-[#af69b9] bg-[#63246e] text-white; }
   .nav-item.active i { @apply text-white; }
-  .topbar { @apply border-b border-[#4d2b53] bg-[#1b0c22] px-8; }
+  .topbar { @apply border-b border-[#4d2b53] bg-[#1b0c22] px-8; justify-content: space-between; }
+  .topbar::before { content: 'Central de scripts e documentos'; color: #d3afd9; font: 700 .78rem Montserrat,sans-serif; letter-spacing: .04em; }
   .main-column { grid-template-rows: 72px minmax(0,1fr); }
-  .stage { @apply bg-[#17091d]; }
+  .stage { @apply bg-[#17091d]; background-image: linear-gradient(#ffffff04 1px,transparent 1px),linear-gradient(90deg,#ffffff04 1px,transparent 1px); background-size: 40px 40px; }
   .page { @apply max-w-[1120px] px-6 py-9; }
-  .panel { @apply rounded-2xl border border-[#53315b] bg-[#26112e] p-0 shadow-none; }
-  .panel-header { @apply mb-0 border-b border-[#53315b] px-8 py-7; }
+  .panel { @apply rounded-2xl border border-[#53315b] bg-[#26112e] p-0 shadow-none; box-shadow: 0 18px 48px #09030c66; }
+  .panel-header { @apply mb-0 border-b border-[#53315b] px-8 py-7; position: relative; }
+  .panel-header::before { content: ''; position: absolute; top: 0; left: 2rem; right: 2rem; height: 3px; background: linear-gradient(90deg,#ae55bb,#e0a6e8 48%,transparent); }
   .panel-header h2 { @apply text-[clamp(1.35rem,2.8vw,2rem)] tracking-[-.04em] text-white; }
   .panel-header p { @apply mt-2 text-sm leading-6 text-[#cdb6d2]; }
   .script-content { @apply gap-3 px-8 py-8; }
-  .script-line { @apply rounded-xl border-[#624069] bg-[#321a3b] px-5 py-4; }
+  .script-line { @apply rounded-xl border-[#624069] bg-[#321a3b] px-5 py-4; min-height: 72px; }
   .script-text { @apply text-[.88rem] leading-7 text-[#f1e2f3]; }
   .script-line:hover { @apply border-[#b079b9]; }
   .btn-copy-line { @apply rounded-lg border-[#754c7e] bg-[#492253] text-[#edb8f3]; }
@@ -43,7 +45,7 @@
   .tools-header { @apply mb-5; }
   .tools-header h2 { @apply text-[1.7rem] tracking-[-.04em]; }
   .tools-grid { grid-template-columns: repeat(auto-fill,minmax(260px,1fr)); @apply gap-3; }
-  .tool-card { @apply rounded-xl border-[#53315b] bg-[#26112e] px-5 py-5; }
+  .tool-card { @apply rounded-xl border-[#53315b] bg-[#26112e] px-5 py-5; min-height: 104px; }
   .tool-card:hover { @apply border-[#ac64b7] bg-[#32183a]; }
   .tool-icon { @apply text-[#d69cde]; }
   .tool-content strong { @apply text-[.86rem] normal-case; }
@@ -58,9 +60,11 @@
   .document-reader td,.document-reader th { @apply border border-[#694371] p-2; }
   .document-fallback-link { @apply inline-flex w-fit rounded-lg border border-[#a965b3] bg-[#54235f] px-4 py-3 text-sm font-bold text-white no-underline; }
   .document-fallback-link:hover { @apply bg-[#7c328a]; }
+  .nav-item:focus-visible,.btn-copy-line:focus-visible,.tool-card:focus-visible,.document-fallback-link:focus-visible { outline: 2px solid #f4c4fa; outline-offset: 3px; }
 }
 
 @media (max-width: 760px) {
+  body { overflow: auto; }
   .app-shell { grid-template-columns: 1fr; height: auto; min-height: 100vh; }
   .sidebar { overflow: visible; border-right: 0; border-bottom: 1px solid #4d2b53; }
   .brand { margin-bottom: 1rem; padding-bottom: 1rem; }
@@ -71,5 +75,6 @@
   .stage { overflow: visible; }
   .page { padding: 1rem; }
   .panel-header,.script-content { padding: 1.25rem; }
+  .panel-header::before { left: 1.25rem; right: 1.25rem; }
   .tools-grid { grid-template-columns: 1fr; }
 }
