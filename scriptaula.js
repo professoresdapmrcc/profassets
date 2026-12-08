@@ -224,6 +224,8 @@ function trocarCurso(idAula, elementoClicado) {
     
     document.body.setAttribute("data-aula", idAula);
     atualizarRodape(idAula);
+    const tituloFerramentas = document.querySelector('.tools-header h2');
+    if (tituloFerramentas) tituloFerramentas.textContent = 'Links úteis';
     
     document.getElementById("corpo-script").innerHTML = '<p class="instruction" style="text-align: center; color: var(--muted); padding: 40px;"><i class="fa-solid fa-spinner fa-spin" style="font-size: 2rem; margin-bottom: 10px;"></i><br>Buscando script...</p>';
     document.getElementById("aula-titulo").innerText = "Carregando...";
@@ -232,7 +234,97 @@ function trocarCurso(idAula, elementoClicado) {
     carregarConteudoAulaLocal(idAula);
 }
 
+const DOCUMENTOS_CENTRAL = [
+    { id: 'regimento', titulo: 'Regimento Interno', descricao: 'Normas gerais da Companhia.', icone: 'fa-scale-balanced' },
+    { id: 'grupos internos', titulo: 'Grupos Internos e Normas', descricao: 'Funções e regras dos grupos.', icone: 'fa-layer-group' },
+    { id: 'codigo penal', titulo: 'Código Penal', descricao: 'Infrações e medidas disciplinares.', icone: 'fa-gavel' }
+];
+let selecaoAtual = 0;
+
+function montarNavegacaoDocumentos() {
+    const nav = document.querySelector('.sidebar-nav');
+    if (!nav || nav.querySelector('[data-documento]')) return;
+    const titulo = document.createElement('small');
+    titulo.textContent = 'Documentos oficiais';
+    nav.appendChild(titulo);
+    DOCUMENTOS_CENTRAL.forEach((item, index) => {
+        const botao = document.createElement('button');
+        botao.type = 'button';
+        botao.className = 'nav-item document-nav-item';
+        botao.dataset.documento = item.id;
+        botao.innerHTML = `<i class="fa-solid ${item.icone}" aria-hidden="true"></i><span>${item.titulo}</span>`;
+        botao.addEventListener('click', () => abrirDocumento(index));
+        nav.appendChild(botao);
+    });
+}
+
+function limparDocumento(html) {
+    const template = document.createElement('template');
+    template.innerHTML = String(html || '');
+    const permitidas = new Set(['P','BR','B','STRONG','I','EM','U','H1','H2','H3','H4','H5','H6','UL','OL','LI','BLOCKQUOTE','TABLE','THEAD','TBODY','TR','TH','TD','DIV','SPAN','A','HR']);
+    const limpar = raiz => {
+        for (const elemento of [...raiz.children]) {
+            if (!permitidas.has(elemento.tagName)) { elemento.remove(); continue; }
+            const link = elemento.getAttribute('href');
+            for (const atributo of [...elemento.attributes]) elemento.removeAttribute(atributo.name);
+            if (elemento.tagName === 'A' && link) {
+                try { const url = new URL(link, location.href); if (url.protocol === 'https:' || url.protocol === 'http:') { elemento.href = url.href; elemento.target = '_blank'; elemento.rel = 'noopener noreferrer'; } } catch { /* Sem link inválido. */ }
+            }
+            limpar(elemento);
+        }
+    };
+    limpar(template.content);
+    return template.innerHTML;
+}
+
+async function abrirDocumento(index) {
+    const item = DOCUMENTOS_CENTRAL[index];
+    if (!item) return;
+    selecaoAtual += 1;
+    const pedido = selecaoAtual;
+    document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+    document.querySelector(`[data-documento="${item.id}"]`)?.classList.add('active');
+    document.body.setAttribute('data-aula', 'documentos');
+    document.getElementById('aula-titulo').textContent = item.titulo;
+    document.getElementById('aula-subtitulo').textContent = item.descricao;
+    document.getElementById('corpo-script').innerHTML = '<p class="instruction">Carregando documento…</p>';
+    document.getElementById('tools-container').innerHTML = '';
+    const tituloFerramentas = document.querySelector('.tools-header h2');
+    if (tituloFerramentas) tituloFerramentas.textContent = 'Documentos oficiais';
+    document.querySelector('.stage')?.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+        const banco = await aguardarBancoFirestore();
+        const doc = await banco.collection('documentos').doc(item.id).get();
+        if (pedido !== selecaoAtual) return;
+        if (!doc.exists) throw new Error('Documento não encontrado.');
+        const dados = doc.data() || {};
+        document.getElementById('aula-titulo').textContent = dados.titulo || item.titulo;
+        document.getElementById('aula-subtitulo').textContent = dados.subtitulo || item.descricao;
+        document.getElementById('corpo-script').innerHTML = `<article class="document-reader">${limparDocumento(dados.conteudo || '<p>Documento vazio.</p>')}</article>`;
+    } catch (error) {
+        if (pedido === selecaoAtual) {
+            const corpo = document.getElementById('corpo-script');
+            corpo.replaceChildren();
+            const aviso = document.createElement('p');
+            aviso.className = 'instruction';
+            aviso.textContent = error.code === 'permission-denied' ? 'Este documento ainda não está liberado para leitura nesta página.' : 'Não foi possível carregar o documento.';
+            const link = document.createElement('a');
+            link.className = 'document-fallback-link';
+            const slug = item.id === 'grupos internos' ? 'grupos-internos' : item.id === 'codigo penal' ? 'codigo-penal' : item.id;
+            link.href = `https://nexusprof.netlify.app/documentos/${slug}`;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = 'Abrir no Nexus atual';
+            corpo.append(aviso, link);
+        }
+    }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+    document.querySelector('.sidebar-nav')?.addEventListener('click', event => {
+        if (event.target.closest('a[href="#"]')) event.preventDefault();
+    });
+    montarNavegacaoDocumentos();
     carregarUsuarioLogado(); // Chama a verificação do usuário ao carregar
 
     const aulaParaCarregar = document.body?.getAttribute("data-aula") || "cac";
@@ -272,6 +364,7 @@ function aguardarBancoFirestore(tentativas = 40, intervalo = 100) {
 }
 
 async function carregarConteudoAulaLocal(idAula) {
+    const pedido = ++selecaoAtual;
     const container = document.getElementById("corpo-script");
     const titulo = document.getElementById("aula-titulo");
     const subtitulo = document.getElementById("aula-subtitulo");
@@ -287,6 +380,7 @@ async function carregarConteudoAulaLocal(idAula) {
     }
 
     banco.collection("scripts_aulas").doc(idAula).get().then((doc) => {
+        if (pedido !== selecaoAtual) return;
         if (doc.exists) {
             const dados = doc.data();
 
@@ -306,6 +400,7 @@ async function carregarConteudoAulaLocal(idAula) {
             if (subtitulo) subtitulo.innerText = "";
         }
     }).catch(err => {
+        if (pedido !== selecaoAtual) return;
         console.error("Erro ao buscar aula:", err);
         if (container) container.innerHTML = '<p class="instruction" style="color: var(--danger)">Erro ao buscar a aula no servidor.</p>';
     });

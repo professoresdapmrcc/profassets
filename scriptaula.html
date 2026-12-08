@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NEXUS - Central de Scripts e Documentos</title>
+  <link rel="icon" type="image/png" href="https://i.imgur.com/4RJxgO2.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Poppins:wght@400;500;600&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/professoresdapmrcc/profassets@main/scriptaula.css">
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/gh/professoresdapmrcc/profassets@main/scriptaula.js" defer></script>
+</head>
+<body data-aula="cac">
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Roteiros e documentos">
+      <div class="brand"><div class="brand-mark">N</div><span><strong>NEXUS</strong><small>CONHECIMENTO EM MOVIMENTO</small></span></div>
+      <nav class="sidebar-nav" aria-label="Roteiros por cargo">
+        <small>Trilha Professores</small>
+        <a href="#" class="nav-item active" onclick="trocarCurso('cac',this)" id="nav-cac"><i class="fa-solid fa-comments"></i><span>CAC</span></a>
+        <a href="#" class="nav-item" onclick="trocarCurso('cro',this)" id="nav-cro"><i class="fa-solid fa-spell-check"></i><span>CRO</span></a>
+        <a href="#" class="nav-item" onclick="trocarCurso('cap',this)" id="nav-cap"><i class="fa-solid fa-user-graduate"></i><span>CAP</span></a>
+        <a href="#" class="nav-item" onclick="trocarCurso('acl',this)" id="nav-acl"><i class="fa-solid fa-language"></i><span>ACL</span></a>
+        <small>Trilha Coordenadores</small>
+        <a href="https://www.policiarcc.com/h204-prof-coord-mp-de-auxilio" target="_blank" rel="noopener noreferrer" class="nav-item" id="nav-ca"><i class="fa-solid fa-envelope-open-text"></i><span>Carta de Auxílio (CA)</span></a>
+        <a href="#" class="nav-item" onclick="trocarCurso('acompanhamento',this)" id="nav-acompanhamento"><i class="fa-solid fa-chalkboard-user"></i><span>Acompanhamento (AC)</span></a>
+        <a href="#" class="nav-item" onclick="trocarCurso('orientacao',this)" id="nav-orientacao"><i class="fa-solid fa-compass"></i><span>Orientações (ORI)</span></a>
+        <a href="#" class="nav-item" onclick="trocarCurso('cop',this)" id="nav-cop"><i class="fa-solid fa-bullhorn"></i><span>COP</span></a>
+        <a href="#" class="nav-item" onclick="trocarCurso('cda',this)" id="nav-cda"><i class="fa-solid fa-brain"></i><span>CDA</span></a>
+        <small>Trilha Graduadores</small>
+        <a href="#" class="nav-item" onclick="trocarCurso('grad1',this)" id="nav-grad1"><i class="fa-solid fa-star-half-stroke"></i><span>Graduação I</span></a>
+        <a href="#" class="nav-item" onclick="trocarCurso('grad2',this)" id="nav-grad2"><i class="fa-solid fa-star"></i><span>Graduação II</span></a>
+      </nav>
+    </aside>
+    <main class="main-column">
+      <header class="topbar"><div class="user-chip"><strong id="user-name">Autenticando...</strong><img id="user-avatar" src="https://www.habbo.com.br/habbo-imaging/avatarimage?user=Habbo&amp;action=std&amp;direction=4&amp;head_direction=4&amp;gesture=sml&amp;size=m&amp;headonly=1" alt="Avatar do usuário"></div></header>
+      <div class="stage nexus-scrollbar"><div class="page">
+        <section class="panel"><header class="panel-header"><h2 id="aula-titulo">Carregando roteiro...</h2><p id="aula-subtitulo">Aguarde enquanto o conteúdo é sincronizado.</p></header><div id="corpo-script" class="script-content" aria-live="polite"><p class="instruction">Carregando conteúdo...</p></div></section>
+        <section class="tools-section"><header class="tools-header"><div><h3>Ferramentas</h3><h2>Links úteis</h2></div></header><div id="tools-container" class="tools-grid"></div></section>
+      </div></div>
+    </main>
+  </div>
+</body>
+</html>

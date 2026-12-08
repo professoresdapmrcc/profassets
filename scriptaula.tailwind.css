@@ -1,0 +1,75 @@
+@tailwind components;
+@tailwind utilities;
+
+@layer utilities {
+  .nexus-scrollbar::-webkit-scrollbar { width: 8px; }
+  .nexus-scrollbar::-webkit-scrollbar-thumb { background: #68436d; border-radius: 999px; }
+  .nexus-scrollbar::-webkit-scrollbar-track { background: transparent; }
+}
+
+@layer components {
+  body { @apply antialiased; }
+  .app-shell { @apply bg-[#120718] text-[#f8eff9]; grid-template-columns: 264px minmax(0,1fr); }
+  .sidebar { @apply border-r border-[#4d2b53] bg-[#1b0c22] px-4 py-6; }
+  .brand { @apply mb-8 border-b border-[#4d2b53] pb-7; }
+  .brand-mark { @apply rounded-none bg-[#8b2c94] text-white; }
+  .brand strong { @apply text-base tracking-[.18em]; }
+  .brand small { @apply text-[.55rem] tracking-[.14em] text-[#bb9ac1]; }
+  .sidebar-nav { @apply gap-1; }
+  .sidebar-nav>small { @apply mb-2 mt-6 text-[.64rem] tracking-[.16em] text-[#c89cce]; }
+  .nav-item { @apply min-h-[44px] w-full rounded-lg border border-transparent px-3 text-[#d6bedb] transition-colors; }
+  .nav-item i { @apply text-[.9rem] text-[#c589cd]; }
+  .nav-item span { @apply text-[.8rem]; }
+  .nav-item:hover { @apply border-[#75417e] bg-[#32153b] text-white; }
+  .nav-item.active { @apply border-[#af69b9] bg-[#63246e] text-white; }
+  .nav-item.active i { @apply text-white; }
+  .topbar { @apply border-b border-[#4d2b53] bg-[#1b0c22] px-8; }
+  .main-column { grid-template-rows: 72px minmax(0,1fr); }
+  .stage { @apply bg-[#17091d]; }
+  .page { @apply max-w-[1120px] px-6 py-9; }
+  .panel { @apply rounded-2xl border border-[#53315b] bg-[#26112e] p-0 shadow-none; }
+  .panel-header { @apply mb-0 border-b border-[#53315b] px-8 py-7; }
+  .panel-header h2 { @apply text-[clamp(1.35rem,2.8vw,2rem)] tracking-[-.04em] text-white; }
+  .panel-header p { @apply mt-2 text-sm leading-6 text-[#cdb6d2]; }
+  .script-content { @apply gap-3 px-8 py-8; }
+  .script-line { @apply rounded-xl border-[#624069] bg-[#321a3b] px-5 py-4; }
+  .script-text { @apply text-[.88rem] leading-7 text-[#f1e2f3]; }
+  .script-line:hover { @apply border-[#b079b9]; }
+  .btn-copy-line { @apply rounded-lg border-[#754c7e] bg-[#492253] text-[#edb8f3]; }
+  .btn-copy-line:hover,.btn-copy-all:hover { @apply bg-[#9b43a7] text-white; }
+  .instruction { @apply rounded-xl border-l-4 border-[#b450c1] bg-[#3b1d44] px-5 py-4 text-[.86rem] leading-6 text-[#f2e1f4]; }
+  .script-action-button { @apply rounded-xl border-[#9d5ca8] bg-[#4c2556] text-white; }
+  .tools-section { @apply mt-8 border-t border-[#4d2b53] pt-8; }
+  .tools-header { @apply mb-5; }
+  .tools-header h2 { @apply text-[1.7rem] tracking-[-.04em]; }
+  .tools-grid { grid-template-columns: repeat(auto-fill,minmax(260px,1fr)); @apply gap-3; }
+  .tool-card { @apply rounded-xl border-[#53315b] bg-[#26112e] px-5 py-5; }
+  .tool-card:hover { @apply border-[#ac64b7] bg-[#32183a]; }
+  .tool-icon { @apply text-[#d69cde]; }
+  .tool-content strong { @apply text-[.86rem] normal-case; }
+  .tool-content p { @apply text-[.73rem] leading-5 text-[#baa4bf]; }
+  .document-reader { @apply w-full text-[.92rem] leading-8 text-[#eee0f0]; }
+  .document-reader h1,.document-reader h2,.document-reader h3 { @apply mb-3 mt-8 font-bold text-white; }
+  .document-reader h1 { @apply text-2xl; }
+  .document-reader h2 { @apply text-xl; }
+  .document-reader p,.document-reader ul,.document-reader ol { @apply my-4; }
+  .document-reader a { @apply text-[#e9a7f0] underline underline-offset-2; }
+  .document-reader table { @apply block w-full overflow-x-auto border-collapse; }
+  .document-reader td,.document-reader th { @apply border border-[#694371] p-2; }
+  .document-fallback-link { @apply inline-flex w-fit rounded-lg border border-[#a965b3] bg-[#54235f] px-4 py-3 text-sm font-bold text-white no-underline; }
+  .document-fallback-link:hover { @apply bg-[#7c328a]; }
+}
+
+@media (max-width: 760px) {
+  .app-shell { grid-template-columns: 1fr; height: auto; min-height: 100vh; }
+  .sidebar { overflow: visible; border-right: 0; border-bottom: 1px solid #4d2b53; }
+  .brand { margin-bottom: 1rem; padding-bottom: 1rem; }
+  .sidebar-nav { display: flex; gap: .45rem; overflow-x: auto; padding-bottom: .35rem; }
+  .sidebar-nav>small { display: none; }
+  .sidebar-nav .nav-item { flex: 0 0 auto; width: auto; }
+  .main-column { height: auto; grid-template-rows: 60px 1fr; }
+  .stage { overflow: visible; }
+  .page { padding: 1rem; }
+  .panel-header,.script-content { padding: 1.25rem; }
+  .tools-grid { grid-template-columns: 1fr; }
+}
