@@ -1,17 +1,25 @@
 # Nexus no fórum
 
-Página única para leitura no domínio `https://www.policiarcc.com`.
+O Nexus usa a sessão e as listas de membros do fórum para confirmar o acesso e os cargos. Os atalhos dos grupos no fórum aparecem quando o catálogo e a lista do próprio fórum confirmam o vínculo. O login do fórum e os controles de acesso do NEXUS oficial continuam nos respectivos serviços.
 
-- `index.html`: estrutura mínima e links para o CSS e JS no GitHub Pages.
-- `nexusforum.js`: interface, conferência da sessão e dos grupos do fórum, leitura dos scripts públicos do Firestore.
-- `nexusforum.css`: apresentação baseada no visual do Nexus atual.
-- `tailwind.input.css`, `tailwind.config.cjs` e `tailwind.css`: utilitários Tailwind compilados, sem script CDN no fórum.
-- `nexus-home.css`, `nexus-home-experience.css`, `nexus-header.css` e `nexus-footer.css`: cópias dos estilos da interface atual do Nexus. `nexusforum-bridge.css` adapta esses componentes à página única do fórum. Esses arquivos também estão reunidos em `nexusforum.css`, pois o HTML publicado no fórum carrega apenas este stylesheet.
+A página usa o mesmo snippet de publicação, com `<div id="app"></div>`, `nexusforum.css` e `nexusforum.js`. Rotas como `#scripts/cac` e `#documentos/grupos-internos` podem ser compartilhadas dentro da página HTML do fórum.
 
-O HTML deve ser instalado em uma página HTML do fórum. A verificação de grupos no navegador organiza a interface; ela não protege os dados do Firestore. Por isso, este código lê somente `scripts_aulas`, já acessível publicamente. Os documentos protegidos continuam abrindo no Nexus atual. Não alterar as regras das coleções originais para `allow read: if true`.
+## Fontes de dados
 
-Os três documentos oficiais (`regimento`, `grupos internos`, `codigo penal`) são lidos diretamente no Firestore. Para essa leitura funcionar sem autenticação Firebase, publicar também a mudança de `firestore.rules` do projeto Nexus: `allow get` público somente nesses IDs; a listagem e o histórico permanecem privados. O JavaScript sozinho não altera as regras do Firebase.
+| Área | Fonte |
+| --- | --- |
+| Sessão, cargos e subgrupos | Fórum `www.policiarcc.com` |
+| Scripts de aula | Leitura individual dos 11 IDs configurados de `scripts_aulas` |
+| Documentos | Leitura individual de `regimento`, `grupos internos` e `codigo penal` |
+| Propostas e promoções | Funções públicas `getTransparenciaPropostas` e `getRecentPromotions` |
+| Página inicial | Mural público, planilhas de ranking e destaques e, quando disponível, diretório público de integrantes |
 
-As propostas usam a função pública `getTransparenciaPropostas`. O resumo de promoções usa `getRecentPromotions`, presente no código das Cloud Functions do Nexus. Essa função precisa estar implantada no projeto Firebase; enquanto retornar 404, a página mostra o link para a transparência.
+Se o diretório público estiver vazio, o painel de novas entradas oferece a lista de membros do fórum. Se uma fonte estiver fora do ar, a consulta correspondente exibe uma opção de tentar novamente ou de abrir a página oficial.
 
-Depois da publicação no GitHub Pages e do deploy do Firebase, conferir a página HTML do fórum com uma sessão de membro real. Sem a sessão do fórum, a página apresenta uma mensagem de acesso.
+## Desenvolvimento e publicação
+
+1. Após editar qualquer fonte de CSS, rode `node nexusforum/build-css.cjs` a partir da raiz do repositório. O script reúne a base visual, o Tailwind compilado, os estilos do NEXUS e `nexusforum-bridge.css`, com ordem, separadores e finais de linha determinísticos.
+2. Rode `node --check nexusforum/nexusforum.js` e `node --test tests/*.test.cjs`. O teste do DOM usa Chromium, Chrome ou Edge quando disponível. A variável `NEXUSFORUM_CHROMIUM` aceita o caminho de outro executável Chromium.
+3. Publique `nexusforum.js` e `nexusforum.css` nos endereços que o HTML do fórum já carrega no GitHub Pages. Confira a página com uma sessão real do fórum após a atualização dos arquivos.
+
+A implantação de APIs e regras fica no projeto Firebase do NEXUS. Em 7 de dezembro de 2026, os três documentos retornaram HTTP 403 para a leitura anônima e `getRecentPromotions` retornou HTTP 404. Para habilitar essas leituras no fórum, é necessário implantar a função pública de promoções e as regras do projeto de referência que permitem apenas a leitura individual dos três documentos oficiais. Os arquivos desta pasta usam requisições anônimas para esses serviços e o fórum continua responsável pela sessão e pelos vínculos.
