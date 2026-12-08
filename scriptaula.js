@@ -502,6 +502,9 @@ function normalizeText(value) {
 }
 
 function processarScriptCompleto(container) {
+    container.querySelectorAll('details').forEach(elemento => {
+        if (!elemento.textContent.trim()) elemento.remove();
+    });
     normalizarLinhasSoltas(container);
 
     const linhas = container.querySelectorAll("p, li, div");
