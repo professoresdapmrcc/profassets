@@ -1,9 +1,11 @@
 (() => {
   'use strict';
   if (!document.getElementById('accounting-app')) return;
+  const assetBase = new URL('.', document.currentScript?.src || location.href);
 
   const CONFIG = Object.freeze({
     workerProxy: 'https://nexus.nexusdevrcc.workers.dev/',
+    requirementsTopicId: '32243',
     nexusApi: 'https://script.google.com/macros/s/AKfycbxwJPauO1fizPCgI5zfkpZSP58KSNJEVbFdX0-w8J4ZtOisV6cleL4J3Ep_gW432JyhmQ/exec',
     warningTopicId: '32246',
     warningSubject: '[PROF] Advertência Interna por Meta Negativa LEIA!',
@@ -45,11 +47,13 @@
   });
 
   const state = {
-    nick: '', nexusRows: new Map(), nexusHeaders: [], nexusReady: false,
+    nick: '', nexusRows: new Map(), nexusHeaders: [], nexusReady: false, nexusPhase:'idle', loadingSources:false,
     results: { professores: [], coordenadores: [], graduadores: [] },
     raw: { professores: '', coordenadores: '', graduadores: '' },
     warnings: [], reviewIds: [], posting: false,
-    highlightCandidates: [], highlightPosting: false
+    highlightCandidates: [], highlightPosting: false,
+    bootToken: 0, nexusToken: 0, confirmedTransfers:new Map(), pendingTransfer:null,
+    requirements: { phase:'idle', events:[], scanned:0, key:'', error:'', partial:false, token:0, manualKey:'', byRoot:new Map(), licenses:new Map(), root:null, nickKey:null }
   };
 
   const $ = id => document.getElementById(id);
@@ -123,6 +127,270 @@
     $('period-start').value = iso(start); $('period-end').value = iso(end);
   }
 
+  function historyPeriod() {
+    const start = parseDate($('period-start').value), end = parseDate($('period-end').value);
+    if (!start || !end || start > end) return null;
+    const first = new Date(end.getFullYear(), end.getMonth() - 1, 1, 12);
+    const monthEnd = new Date(end.getFullYear(), end.getMonth() + 1, 0, 12);
+    const todayParts = new Intl.DateTimeFormat('en-US', { timeZone:'America/Sao_Paulo', year:'numeric', month:'numeric', day:'numeric' }).formatToParts(new Date());
+    const part = type => Number(todayParts.find(item => item.type === type)?.value);
+    const today = new Date(part('year'), part('month') - 1, part('day'), 12);
+    if (start > today) return null;
+    const iso = date => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+    const last = monthEnd < today ? monthEnd : today;
+    return { start:first, end:last, key:`${iso(start)}|${iso(end)}`, startText:iso(first), endText:iso(last) };
+  }
+
+  function buildSettingsView() {
+    window.ContabilidadeInterface.mountExtras(CONFIG.requirementsTopicId);
+  }
+
+  function renderRequirements() {
+    const info = state.requirements, period = historyPeriod();
+    const status = $('requirements-status'), log = $('requirements-log');
+    $('requirements-window').textContent = period ? `${period.startText} a ${period.endText}` : 'Confira as datas do período';
+    const messages = {
+      idle: 'A leitura começa automaticamente ao abrir a ferramenta.',
+      loading: 'Lendo as páginas do tópico…',
+      ready: `${info.scanned} mensagens lidas · ${info.events.length} eventos identificados.`,
+      partial: info.earlyMissing && info.firstAvailable ? `Dados dos requerimentos coletados a partir de ${info.firstAvailable}; verifique manualmente os anteriores.` : 'Leitura parcial: algumas mensagens não têm data legível. Verifique manualmente.',
+      error: `Não foi possível conferir o tópico: ${info.error}`
+    };
+    status.dataset.state = info.phase;
+    status.textContent = messages[info.phase] || messages.idle;
+    $('requirements-manual').checked = Boolean(period && info.manualKey === period.key);
+    const relevant = info.events.filter(event => event.nick && ['entrada','saida','cargo','conta','licenca'].includes(event.grupo) && !event.cancelado && !event.riscado);
+    log.innerHTML = relevant.slice(-12).reverse().map(event => `<a href="${esc(event.url || `/t${CONFIG.requirementsTopicId}-`)}" target="_blank" rel="noopener"><span>${esc(event.nick)} <small>${esc(event.tipo)}</small></span><time>${esc(event.dayText || '')}</time></a>`).join('') || (info.phase === 'ready' ? '<p>Nenhuma movimentação identificada neste intervalo.</p>' : '');
+    renderRequirementsBrowser();
+  }
+
+  const numericDay = day => {
+    if (day == null) return '';
+    const date = new Date(day * 86400000);
+    return `${String(date.getUTCDate()).padStart(2,'0')}/${String(date.getUTCMonth()+1).padStart(2,'0')}/${date.getUTCFullYear()}`;
+  };
+  let browserLimit = 50;
+
+  function renderRequirementsBrowser() {
+    const info = state.requirements, button = $('requirements-browser-button');
+    const identified = info.events.filter(event => event.nick && !['nota','desconhecido'].includes(event.tipo));
+    const stateName = info.phase === 'partial' ? 'error' : info.phase;
+    button.dataset.state = stateName;
+    button.querySelector('i').className = `ti ${info.phase === 'loading' ? 'ti-loader-2' : info.phase === 'ready' ? 'ti-circle-check' : 'ti-alert-circle'}`;
+    $('requirements-browser-label').textContent = info.phase === 'ready' ? `${identified.length} identificados` : info.phase === 'partial' ? `${identified.length} · leitura parcial` : info.phase === 'error' ? 'Leitura indisponível' : 'Lendo tópico…';
+    const summary = $('requirements-browser-summary');
+    summary.dataset.state = info.phase;
+    summary.textContent = info.phase === 'partial' && info.earlyMissing && info.firstAvailable
+      ? `Dados dos requerimentos coletados a partir de ${info.firstAvailable}; verifique manualmente os anteriores.`
+      : info.phase === 'ready' ? `${info.scanned} mensagens lidas; ${identified.length} requerimentos com nickname identificados.`
+      : info.phase === 'partial' ? `${info.scanned} mensagens lidas, mas algumas datas não puderam ser confirmadas. Verifique manualmente.`
+      : info.phase === 'error' ? `Leitura indisponível: ${info.error}` : 'Aguardando a leitura do tópico.';
+    const type = $('requirements-browser-type'), selected = type.value;
+    const types = [...new Set(identified.map(event => event.tipo))].sort((a,b) => a.localeCompare(b,'pt-BR'));
+    const names = window.ContabilidadeRequerimentos?.nucleo?.NOME_TIPO || {};
+    type.innerHTML = '<option value="">Todos os tipos</option>' + types.map(value => `<option value="${esc(value)}">${esc(names[value] || value)}</option>`).join('');
+    type.value = types.includes(selected) ? selected : '';
+    const search = low($('requirements-browser-search').value);
+    const from = $('requirements-browser-from').value ? Date.parse(`${$('requirements-browser-from').value}T00:00:00Z`) / 86400000 : -Infinity;
+    const to = $('requirements-browser-to').value ? Date.parse(`${$('requirements-browser-to').value}T00:00:00Z`) / 86400000 : Infinity;
+    const filtered = identified.filter(event =>
+      (!search || low([event.nick,event.nickAntigo,event.nickNovo].join(' ')).includes(search)) &&
+      (!type.value || event.tipo === type.value) &&
+      (event.dia == null ? from === -Infinity && to === Infinity : event.dia >= from && event.dia <= to)
+    ).sort((a,b) => (b.dia ?? -Infinity) - (a.dia ?? -Infinity) || String(b.post).localeCompare(String(a.post),undefined,{numeric:true}));
+    $('requirements-browser-count').textContent = `${filtered.length} resultado${filtered.length === 1 ? '' : 's'}`;
+    $('requirements-browser-results').innerHTML = filtered.slice(0,browserLimit).map(event => {
+      const post = String(event.post || '').replace(/\D/g,'');
+      const url = post ? `/viewtopic?p=${post}#p${post}` : `/t${CONFIG.requirementsTopicId}-`;
+      const status = event.cancelado ? 'Cancelado' : event.riscado ? 'Riscado' : event.situacao === 'repetido' ? 'Repetido' : '';
+      return `<a class="requirements-browser-item" href="${url}" target="_blank" rel="noopener"><span><strong>${esc(event.nickAntigo && event.nickNovo ? `${event.nickAntigo} → ${event.nickNovo}` : event.nick)}</strong><small>${esc(names[event.tipo] || event.tipo)}${status ? ` · ${esc(status)}` : ''}</small></span><time>${esc(event.dayText || 'Sem data')} <i class="ti ti-external-link"></i></time></a>`;
+    }).join('') || '<p class="requirements-browser-empty">Nenhum requerimento corresponde aos filtros.</p>';
+    $('requirements-browser-more').hidden = filtered.length <= browserLimit;
+  }
+
+  let readerPromise;
+  function loadRequirementsReader() {
+    if (window.ContabilidadeRequerimentos) return Promise.resolve(window.ContabilidadeRequerimentos);
+    if (!readerPromise) readerPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = new URL('contabilidade-requerimentos.js', assetBase).href;
+      script.onload = () => window.ContabilidadeRequerimentos ? resolve(window.ContabilidadeRequerimentos) : reject(new Error('Leitor de requerimentos indisponível.'));
+      script.onerror = () => reject(new Error('Não foi possível carregar o leitor de requerimentos.'));
+      document.head.append(script);
+    }).catch(error => { readerPromise = null; throw error; });
+    return readerPromise;
+  }
+
+  async function syncRequirements() {
+    const period = historyPeriod(), info = state.requirements;
+    const token = ++info.token;
+    if (!period || period.end < period.start) { info.phase = 'error'; info.error = 'período inválido ou futuro'; renderRequirements(); updateWarningCounts(); return; }
+    info.phase = 'loading'; info.events = []; info.scanned = 0; info.key = period.key; info.error = ''; info.byRoot = new Map(); info.licenses = new Map(); info.root = null;
+    renderRequirements(); updateWarningCounts();
+    const button = $('sync-requirements'); if (!button.disabled) setBusy(button, true, 'Lendo…');
+    try {
+      if (!/(^|\.)policiarcc\.com$/i.test(location.hostname)) throw new Error('Abra a ferramenta dentro do fórum Polícia RCC.');
+      const { nucleo, forum } = await loadRequirementsReader();
+      forum.esquecer();
+      const day = date => nucleo.dia(date.getFullYear(), date.getMonth(), date.getDate());
+      const result = await forum.mensagensEntre(CONFIG.requirementsTopicId, day(period.start), day(period.end));
+      if (token !== info.token) return;
+      if (!result.mensagens.length) throw new Error('Nenhuma mensagem foi encontrada; confira o acesso ao tópico.');
+      const events = result.mensagens.flatMap(message => nucleo.eventosDaMensagem(message));
+      nucleo.marcarCancelamentos(events);
+      nucleo.movimentos(events);
+      events.forEach(event => { event.dayText = numericDay(event.dia); });
+      const active = events.filter(event => !event.cancelado && !event.riscado && event.situacao !== 'repetido');
+      info.root = nucleo.apelidos(active); info.nickKey = nucleo.chaveNick;
+      info.licenses = nucleo.licencasDe(active, info.root);
+      info.byRoot = new Map();
+      active.forEach(event => {
+        if (!event.chave || event.dia == null) return;
+        const root = info.root(event.chave);
+        if (!info.byRoot.has(root)) info.byRoot.set(root, []);
+        info.byRoot.get(root).push(event);
+      });
+      info.byRoot.forEach(list => list.sort((a,b) => ((a.dataCampo ?? a.dia) - (b.dataCampo ?? b.dia)) || String(a.post).localeCompare(String(b.post), undefined, { numeric:true })));
+      info.events = events; info.scanned = result.mensagens.length;
+      info.firstAvailable = numericDay(result.inicioTopico);
+      info.earlyMissing = result.inicioTopico != null && result.inicioTopico > day(period.start);
+      info.partial = result.inicioTopico == null || info.earlyMissing || result.semData > 0;
+      info.phase = info.partial ? 'partial' : 'ready';
+      if (info.partial) toast('A leitura dos requerimentos está incompleta. Confira as movimentações antes de gerar a consulta.', 'warning');
+    } catch (error) {
+      if (token !== info.token) return;
+      info.phase = 'error'; info.error = error.message || String(error);
+      toast(info.error, 'warning');
+    } finally {
+      if (token === info.token) { setBusy(button, false); renderRequirements(); updateWarningCounts(); }
+    }
+  }
+
+  function historyReady() {
+    const period = historyPeriod();
+    return Boolean(period && state.requirements.phase === 'ready' && state.requirements.key === period.key);
+  }
+
+  function historyUsable() {
+    const period = historyPeriod();
+    return Boolean(period && ['ready','partial'].includes(state.requirements.phase) && state.requirements.key === period.key);
+  }
+
+  function sourcesReady() {
+    const period = historyPeriod();
+    return Boolean(period && !state.loadingSources && ((historyReady() && state.nexusReady) || state.requirements.manualKey === period.key));
+  }
+
+  function updateSourceControls() {
+    const ready = sourcesReady();
+    document.querySelectorAll('.process-role').forEach(button => { button.disabled = !ready; });
+    document.querySelectorAll('.publish-highlights').forEach(button => { button.disabled = !ready || weeklyHighlightCandidates().length < 2; });
+    updateWarningCounts();
+    const nexus = $('requirements-nexus-status');
+    nexus.dataset.state = state.nexusPhase;
+    nexus.textContent = { idle:'NexusList: aguardando a leitura dos requerimentos.', loading:'NexusList: sincronizando dados funcionais.', ready:`NexusList: ${state.nexusRows.size} membros carregados.`, error:'NexusList: sincronização indisponível.' }[state.nexusPhase];
+    $('requirements-manual').disabled = state.loadingSources;
+  }
+
+  async function initializeSources(force = false) {
+    const token = ++state.bootToken;
+    ++state.nexusToken;
+    state.nexusReady = false; state.nexusPhase = 'idle'; state.loadingSources = true;
+    state.confirmedTransfers.clear(); state.pendingTransfer = null;
+    if ($('nickname-transfer-dialog').open) $('nickname-transfer-dialog').close();
+    Object.keys(ROLE_CONFIG).forEach(role => { state.results[role] = []; renderRole(role); });
+    rebuildWarnings(); updateSummaries();
+    updateSourceControls();
+    await syncRequirements();
+    if (token !== state.bootToken) return;
+    if (!historyPeriod()) { state.loadingSources = false; updateSourceControls(); return; }
+    await syncNexus(force);
+    if (token !== state.bootToken) return;
+    state.loadingSources = false;
+    updateSourceControls();
+    Object.keys(ROLE_CONFIG).forEach(updateNicknameNotice);
+    if (sourcesReady()) Object.keys(ROLE_CONFIG).forEach(role => { if (clean(state.raw[role])) processRole(role, { quiet:true }); });
+  }
+
+  function roleFromHistory(value) {
+    const role = normalize(value);
+    if (!role) return '';
+    if (role.includes('COORDENADOR')) return 'coordenadores';
+    if (role.includes('GRADUADOR')) return 'graduadores';
+    if (role.includes('PROFESSOR')) return 'professores';
+    return 'outro';
+  }
+
+  function historyDecision(nick) {
+    if (!historyUsable()) return null;
+    const info = state.requirements, period = historyPeriod();
+    const root = info.root(info.nickKey(nick));
+    const events = info.byRoot.get(root) || [];
+    if (!events.length) return null;
+    const cutoff = date => Math.floor(date.getTime() / 86400000);
+    const endDay = cutoff(period.end), periodEnd = cutoff(parseDate($('period-end').value));
+    const dated = events.filter(event => (event.dataCampo ?? event.dia) <= endDay);
+    const movements = dated.filter(event => ['entrada','saida'].includes(event.grupo));
+    const atPeriod = movements.filter(event => (event.dataCampo ?? event.dia) <= periodEnd).at(-1);
+    const current = movements.at(-1);
+    const changes = dated.filter(event => event.grupo === 'cargo');
+    const lastBefore = changes.filter(event => (event.dataCampo ?? event.dia) <= periodEnd).at(-1);
+    const firstAfter = changes.find(event => (event.dataCampo ?? event.dia) > periodEnd);
+    const role = roleFromHistory(lastBefore?.cargoNovo || firstAfter?.cargoAtual || current?.cargo || '');
+    const enteredAfterPeriod = !atPeriod && current?.grupo === 'entrada' && (current.dataCampo ?? current.dia) > periodEnd;
+    const startDate = parseDate($('period-start').value), startDay = cutoff(startDate);
+    const entry = movements.filter(event => event.grupo === 'entrada' && (event.dataCampo ?? event.dia) <= periodEnd).at(-1);
+    const license = info.licenses.get(root);
+    const licensed = Boolean(license?.intervalos.some(interval => interval.ini <= periodEnd && interval.fim > startDay));
+    return { role, exitedAtPeriod:atPeriod?.grupo === 'saida' || enteredAfterPeriod, exitedNow:current?.grupo === 'saida', exit:current, entryDay:entry?.dataCampo ?? entry?.dia, licensed };
+  }
+
+  function identityKey(nick) {
+    const info = state.requirements;
+    return historyUsable() ? info.root(info.nickKey(nick)) : normalize(nick);
+  }
+
+  function nickForPeriod(nick) {
+    if (!historyUsable()) return nick;
+    const info = state.requirements, events = info.byRoot.get(identityKey(nick)) || [];
+    const cutoff = Math.floor(parseDate($('period-end').value).getTime() / 86400000);
+    const transfers = events.filter(event => event.tipo === 'transferencia' && event.nickAntigo && event.nickNovo);
+    const before = transfers.filter(event => (event.dataCampo ?? event.dia) <= cutoff).at(-1);
+    if (before) return before.nickNovo;
+    const after = transfers.find(event => (event.dataCampo ?? event.dia) > cutoff);
+    if (after) return after.nickAntigo;
+    const current = [...state.nexusRows.values()].find(record => identityKey(field(record,['NICKNAME','NICK','USUARIO'])) === identityKey(nick));
+    return current ? clean(field(current,['NICKNAME','NICK','USUARIO'])) : nick;
+  }
+
+  function transfersForRows(rows) {
+    if (!historyUsable()) return [];
+    const identities = new Set(rows.map(row => identityKey(row.nick)));
+    return [...identities].flatMap(id => (state.requirements.byRoot.get(id) || []).filter(event => event.tipo === 'transferencia' && event.nickAntigo && event.nickNovo));
+  }
+
+  function transferSignature(role, raw, transfers) {
+    return JSON.stringify([role, historyPeriod()?.key, raw, transfers.map(event => [event.id,event.post,event.nickAntigo,event.nickNovo])]);
+  }
+
+  function updateNicknameNotice(role) {
+    const view = $(`view-${role}`), note = view.querySelector('.nickname-transfer-note');
+    const rows = parseRoleRows(role, view.querySelector('.role-input').value);
+    const transfers = transfersForRows(rows);
+    note.hidden = transfers.length === 0;
+    if (transfers.length) note.innerHTML = `<i class="ti ti-arrows-exchange"></i><span><strong>Troca de nickname encontrada</strong><small>${transfers.map(event => `${esc(event.nickAntigo)} → ${esc(event.nickNovo)}`).join(' · ')}. Confira o requerimento antes de gerar a consulta.</small></span>`;
+  }
+
+  function openTransferReview(role, raw, transfers, signature) {
+    state.pendingTransfer = { role, signature };
+    $('nickname-transfer-list').innerHTML = transfers.map(event => {
+      const post = String(event.post || '').replace(/\D/g,'');
+      const source = post ? `/viewtopic?p=${post}#p${post}` : `/t${CONFIG.requirementsTopicId}-`;
+      return `<article class="nickname-transfer-item"><div><small>Transferência · ${esc(event.dayText || 'Data a conferir')}</small><strong>${esc(event.nickAntigo)} <i class="ti ti-arrow-right"></i> ${esc(event.nickNovo)}</strong><span>Nick para a semana analisada: <b>${esc(nickForPeriod(event.nickAntigo))}</b></span></div><a href="${source}" target="_blank" rel="noopener">Ver requerimento <i class="ti ti-external-link"></i></a></article>`;
+    }).join('');
+    $('nickname-transfer-dialog').showModal();
+  }
+
   function buildRoleViews() {
     const template = $('role-view-template');
     Object.entries(ROLE_CONFIG).forEach(([role, config]) => {
@@ -134,6 +402,9 @@
       fragment.querySelector('.input-help').textContent = config.help;
       fragment.querySelector('.role-input').placeholder = config.placeholder;
       fragment.querySelector('.role-input').value = state.raw[role] || '';
+      const transferNote = document.createElement('div');
+      transferNote.className = 'nickname-transfer-note'; transferNote.hidden = true;
+      fragment.querySelector('.input-help').after(transferNote);
       fragment.querySelector('.result-title').textContent = `Tabela de ${config.label}`;
       fragment.querySelector('.process-role').dataset.role = role;
       fragment.querySelector('.copy-table').dataset.role = role;
@@ -150,7 +421,7 @@
     const target = $(`view-${view}`) ? view : 'inicio';
     document.querySelectorAll('.view').forEach(section => { section.hidden = section.id !== `view-${target}`; });
     document.querySelectorAll('[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === target));
-    const labels = { inicio:'Visão geral', professores:'Eficiência · Professores', coordenadores:'Eficiência · Coordenadores', graduadores:'Eficiência · Graduadores', advertencias:'Advertências' };
+    const labels = { inicio:'Visão geral', professores:'Eficiência · Professores', coordenadores:'Eficiência · Coordenadores', graduadores:'Eficiência · Graduadores', advertencias:'Advertências', configuracoes:'Configurações' };
     $('page-label').textContent = labels[target];
     location.hash = target;
     $('sidebar').classList.remove('open');
@@ -190,8 +461,10 @@
   function workerUrl(target) { const url = new URL(CONFIG.workerProxy); url.searchParams.set('url', target); return url.toString(); }
 
   async function syncNexus(force = false) {
+    const token = ++state.nexusToken;
+    state.nexusPhase = 'loading'; updateSourceControls();
     const button = $('sync-nexus'), source = $('nexus-state');
-    setBusy(button, true, ''); source.dataset.state = 'loading'; source.querySelector('i').className = 'ti ti-loader-2'; source.querySelector('strong').textContent = 'Sincronizando NexusList';
+    if (!button.disabled) setBusy(button, true, ''); source.dataset.state = 'loading'; source.querySelector('i').className = 'ti ti-loader-2'; source.querySelector('strong').textContent = 'Sincronizando NexusList';
     try {
       if (!state.nick) state.nick = await forumNick();
       $('current-nick').textContent = state.nick;
@@ -200,17 +473,22 @@
       if (force) { target.searchParams.set('force','1'); target.searchParams.set('_',String(Date.now())); }
       const response = await fetch(workerUrl(target.toString()), { cache:'no-store' });
       const payload = await response.json();
+      if (token !== state.nexusToken) return;
       if (!response.ok || !payload.ok || !payload.data) throw new Error(payload.error || 'A NexusList não retornou dados válidos.');
       ingestNexus(payload.data);
+      if (!state.nexusReady) throw new Error('A NexusList retornou uma lista vazia.');
+      state.nexusPhase = 'ready';
       source.dataset.state = 'ready'; source.querySelector('i').className = 'ti ti-circle-check'; source.querySelector('strong').textContent = `${state.nexusRows.size} membros carregados`;
       toast('Dados funcionais e licenças atualizados.', 'success');
-      Object.keys(ROLE_CONFIG).forEach(role => { if (state.results[role].length) processRole(role, { quiet:true }); });
     } catch (error) {
+      if (token !== state.nexusToken) return;
       state.nexusReady = false;
+      state.nexusRows.clear();
+      state.nexusPhase = 'error';
       source.dataset.state = 'error'; source.querySelector('i').className = 'ti ti-alert-circle'; source.querySelector('strong').textContent = 'Sincronização indisponível';
       if (!state.nick) { $('current-nick').textContent = 'Sessão não identificada'; }
-      toast(`${error.message} A consulta pode ser montada, mas casos especiais devem ser conferidos.`, 'warning');
-    } finally { setBusy(button, false); }
+      toast(`${error.message} Confira as fontes em Configurações antes de gerar a consulta.`, 'warning');
+    } finally { if (token === state.nexusToken) { setBusy(button, false); updateSourceControls(); } }
   }
 
   function ingestNexus(data) {
@@ -282,12 +560,11 @@
     return value === true || ['TRUE','VERDADEIRO','SIM','1'].includes(normalize(value));
   }
 
-  function isInAdaptation(record) {
-    if (isTrue(field(record,['PA','PERIODO DE ADAPTACAO','ADAPTACAO']))) return true;
-    const entry = parseDate(field(record,['ENTRADA','DATA DE ENTRADA']));
+  function isInAdaptation(record, history) {
+    const entry = history?.entryDay != null ? new Date(history.entryDay * 86400000) : parseDate(field(record,['ENTRADA','DATA DE ENTRADA']));
     const { start, end } = periodDates();
     if (!entry || !start || !end || entry > end) return false;
-    return Math.floor((start.getTime() - entry.getTime()) / 86400000) < 8;
+    return entry >= start && entry <= end;
   }
 
   function isLicensedInPeriod(record) {
@@ -321,21 +598,25 @@
   }
 
   function nexusException(nick, role, belowGoal) {
-    if (!state.nexusReady) return '';
     // Mudanças funcionais posteriores não anulam a produção já feita na semana.
     // Assim como na planilha, exceções só substituem o resultado quando a meta falhou.
     if (!belowGoal) return '';
-    const config = ROLE_CONFIG[role], record = state.nexusRows.get(normalize(nick));
+    const history = historyDecision(nick);
+    if (history?.exitedAtPeriod) return history.exit?.tipo === 'expulsao' ? 'EXPULSÃO' : 'SAÍDA DA COMPANHIA';
+    if (history?.licensed) return 'LICENÇA';
+    if (!state.nexusReady) return '';
+    const config = ROLE_CONFIG[role], direct = state.nexusRows.get(normalize(nick));
+    const record = direct || (historyUsable() ? [...state.nexusRows.entries()].find(([name]) => identityKey(name) === identityKey(nick))?.[1] : null);
     if (!record) return 'INATIVO';
     const mismatch = currentRoleReason(field(record,['CARGO','FUNCAO']), config.cargo);
-    if (mismatch) return mismatch;
+    if (mismatch && history?.role !== role) return mismatch;
     const graduationValues = fieldValues(record,['GP','GRADUACAO PENDENTE','STATUS GRADUACAO','GRADUACAO']);
     const graduationPending = graduationValues.some(value => isTrue(value) || normalize(value).includes('PENDENTE'));
     const functionalStatus = normalize(fieldValues(record,['STATUS','SITUACAO']).join(' '));
     if (functionalStatus.includes('INATIVO') || functionalStatus.includes('DESLIGADO')) return 'INATIVO';
     if (graduationPending) return 'GRADUAÇÃO PENDENTE';
-    if (functionalStatus.includes('LICENCA') || isLicensedInPeriod(record)) return 'LICENÇA';
-    if (isInAdaptation(record)) return 'ADAPTAÇÃO';
+    if (isLicensedInPeriod(record)) return 'LICENÇA';
+    if (isInAdaptation(record, history)) return 'ADAPTAÇÃO';
     return '';
   }
 
@@ -372,7 +653,7 @@
     const index = {}; Object.entries(aliases).forEach(([name,names]) => { index[name] = headerIndex(headers,names); });
     return body.map(cells => {
       const take = name => index[name] >= 0 ? clean(cells[index[name]]) : '';
-      const nick = take('nick').replace(/[^a-zA-Z0-9_.:\-?!,]/g,'');
+      const nick = take('nick').replace(/[^a-zA-Z0-9_.:@\-?!,]/g,'');
       if (!nick || normalize(nick) === 'TOTAL') return null;
       const suppliedTotal = take('total'), sourceTotal = suppliedTotal ? (suppliedTotal.includes('%') ? parseNumber(suppliedTotal)/100 : parseNumber(suppliedTotal)) : null;
       if (role === 'professores') return { nick, cro:parseNumber(take('cro')), cac:parseNumber(take('cac')), cap:parseNumber(take('cap')), acl:parseNumber(take('acl')), sourceTotal };
@@ -393,7 +674,7 @@
         const total = Number.isFinite(row.sourceTotal) ? row.sourceTotal : (row.acompanhamentos + row.orientacoes + row.cop + row.cda) * .5;
         const failed = total < 1 || row.carta === 'NÃO ENVIADA';
         const baseStatus = !failed ? (total >= 2 ? 'EXCELENTE' : total >= 1.25 ? 'ÓTIMO' : 'REGULAR') : 'IRREGULAR';
-        const reason = nexusException(row.nick, role, failed);
+        const reason = row.carta === 'NÃO ENVIADA' && total >= 1 ? 'CARTA DE AUXÍLIO NÃO ENVIADA' : nexusException(row.nick, role, failed);
         return { ...row, total, status:reason ? 'CASO ESPECIAL' : baseStatus, motivo:reason };
       }
       const total = row.grad1 + row.grad2, reason = nexusException(row.nick, role, total < 2);
@@ -408,28 +689,66 @@
     return preliminary.sort((a,b) => (rank[a.status]-rank[b.status]) || (b.total-a.total) || a.nick.localeCompare(b.nick,'pt-BR'));
   }
 
+  function productionValues(role, row) {
+    if (role === 'professores') return [row.cro,row.cac,row.cap,row.acl,row.sourceTotal];
+    if (role === 'coordenadores') return [row.carta,row.acompanhamentos,row.orientacoes,row.cop,row.cda,row.sourceTotal];
+    return [row.grad1,row.grad2];
+  }
+
   function mergeMemberRoster(role, submittedRows) {
-    if (!state.nexusReady) return submittedRows;
-    const config = ROLE_CONFIG[role], byNick = new Map(submittedRows.filter(row => {
-      const record = state.nexusRows.get(normalize(row.nick));
-      return !record || memberExistedByPeriod(record);
-    }).map(row => [normalize(row.nick), row]));
+    const config = ROLE_CONFIG[role], byNick = new Map(), conflicts = [];
+    submittedRows.forEach(row => {
+      const history = historyDecision(row.nick);
+      if (history?.exitedAtPeriod || (history?.role && history.role !== role)) return;
+      const id = identityKey(row.nick);
+      const record = [...state.nexusRows.values()].find(item => identityKey(field(item,['NICKNAME','NICK','USUARIO'])) === id);
+      if (state.nexusReady && record && !memberExistedByPeriod(record) && !transfersForRows([row]).length) return;
+      const candidate = { ...row, nick:nickForPeriod(row.nick) };
+      const previous = byNick.get(id);
+      if (!previous) { byNick.set(id, candidate); return; }
+      const a = productionValues(role, previous), b = productionValues(role, candidate);
+      if (JSON.stringify(a) === JSON.stringify(b)) return;
+      const empty = values => values.every(value => value === 0 || value == null || value === '' || value === 'NÃO ENVIADA');
+      if (empty(a)) { byNick.set(id, candidate); return; }
+      if (empty(b)) return;
+      conflicts.push(candidate.nick);
+    });
+    if (conflicts.length) return { rows:[], conflicts:[...new Set(conflicts)] };
+    if (!state.nexusReady) return { rows:[...byNick.values()], conflicts:[] };
     state.nexusRows.forEach(record => {
       const nick = clean(field(record,['NICKNAME','NICK','USUARIO']));
       const cargo = field(record,['CARGO','FUNCAO']);
-      if (!nick || !memberExistedByPeriod(record) || currentRoleReason(cargo,config.cargo) !== '' || byNick.has(normalize(nick))) return;
-      if (role === 'professores') byNick.set(normalize(nick),{nick,cro:0,cac:0,cap:0,acl:0});
-      else if (role === 'coordenadores') byNick.set(normalize(nick),{nick,carta:'NÃO ENVIADA',acompanhamentos:0,orientacoes:0,cop:0,cda:0});
-      else byNick.set(normalize(nick),{nick,grad1:0,grad2:0});
+      const history = historyDecision(nick);
+      const id = identityKey(nick);
+      if (!nick || !memberExistedByPeriod(record) || history?.exitedAtPeriod || (history?.role && history.role !== role) || currentRoleReason(cargo,config.cargo) !== '' || byNick.has(id)) return;
+      const periodNick = nickForPeriod(nick);
+      if (role === 'professores') byNick.set(id,{nick:periodNick,cro:0,cac:0,cap:0,acl:0});
+      else if (role === 'coordenadores') byNick.set(id,{nick:periodNick,carta:'NÃO ENVIADA',acompanhamentos:0,orientacoes:0,cop:0,cda:0});
+      else byNick.set(id,{nick:periodNick,grad1:0,grad2:0});
     });
-    return [...byNick.values()];
+    return { rows:[...byNick.values()], conflicts:[] };
   }
 
   function processRole(role, options = {}) {
     const view = $(`view-${role}`), input = view.querySelector('.role-input');
     const raw = input.value; state.raw[role] = raw;
+    if (!sourcesReady()) { if (!options.quiet) { toast('Aguarde a leitura dos requerimentos e da NexusList em Configurações.', 'warning'); navigate('configuracoes'); } return; }
     if (!clean(raw)) { if (!options.quiet) toast(`Cole os dados de ${ROLE_CONFIG[role].label}.`, 'warning'); return; }
-    const rows = mergeMemberRoster(role,parseRoleRows(role,raw));
+    const submitted = parseRoleRows(role,raw), transfers = transfersForRows(submitted);
+    const signature = transferSignature(role,raw,transfers);
+    if (transfers.length && state.confirmedTransfers.get(role) !== signature) {
+      state.results[role] = []; renderRole(role); rebuildWarnings(); updateSummaries();
+      updateNicknameNotice(role);
+      if (!options.quiet) openTransferReview(role,raw,transfers,signature);
+      return;
+    }
+    const merged = mergeMemberRoster(role,submitted);
+    if (merged.conflicts.length) {
+      state.results[role] = []; renderRole(role); rebuildWarnings(); updateSummaries();
+      if (!options.quiet) toast(`Há produção diferente para nicks da mesma pessoa: ${merged.conflicts.join(', ')}. Confira e mantenha uma única linha.`, 'warning');
+      return;
+    }
+    const rows = merged.rows;
     if (!rows.length) { if (!options.quiet) toast('Nenhuma linha válida foi identificada. Confira as colunas.', 'error'); return; }
     state.results[role] = classify(role, rows);
     persist(); renderRole(role); rebuildWarnings(); updateSummaries();
@@ -455,7 +774,7 @@
     view.querySelector('.empty-table').hidden = results.length > 0;
     view.querySelector('.copy-table').disabled = !results.length;
     const highlightsButton = view.querySelector('.publish-highlights');
-    if (highlightsButton && role === 'professores') highlightsButton.disabled = weeklyHighlightCandidates().length < 2;
+    if (highlightsButton && role === 'professores') highlightsButton.disabled = !sourcesReady() || weeklyHighlightCandidates().length < 2;
     const counts = status => results.filter(row => row.status === status).length;
     view.querySelector('.metric-total').textContent = results.length;
     view.querySelector('.metric-best').textContent = role === 'professores' ? weeklyHighlightCandidates().length : counts('EXCELENTE') + counts('MELHOR');
@@ -487,6 +806,7 @@
   }
 
   function openHighlightsReview() {
+    if (!sourcesReady()) { toast('Atualize as fontes antes de confirmar os destaques.', 'warning'); navigate('configuracoes'); return; }
     const start = parseDate($('period-start').value), end = parseDate($('period-end').value);
     if (!start || !end || end.getTime() < start.getTime()) {
       toast('Informe um período válido antes de confirmar os destaques.', 'warning');
@@ -537,6 +857,7 @@
 
   async function sendWeeklyHighlights() {
     if (state.highlightPosting) return;
+    if (!sourcesReady()) { toast('As fontes precisam ser conferidas novamente antes do envio.', 'warning'); return; }
     const candidates = state.highlightCandidates;
     if (candidates.length !== 2) { toast('Os destaques precisam ser revisados novamente.', 'warning'); return; }
     const period = awardPeriod();
@@ -603,7 +924,8 @@
     const pending = state.warnings.filter(item => !(item.topicSent && item.privateSent)).length;
     $('warning-nav-count').textContent = pending; $('warning-hero-count').textContent = `${pending} pendência${pending===1?'':'s'}`;
     $('summary-advertencias').textContent = pending ? `${pending} aguardando revisão` : 'Nenhuma pendência';
-    $('review-warnings').disabled = pending === 0;
+    $('review-warnings').disabled = pending === 0 || !sourcesReady();
+    document.querySelectorAll('.preview-warning').forEach(button => { button.disabled = button.closest('.warning-card-item').classList.contains('complete') || !sourcesReady(); });
   }
 
   function updateSummaries() {
@@ -648,6 +970,7 @@
   }
 
   function openReview(ids) {
+    if (!sourcesReady()) { toast('Confira as fontes em Configurações antes de revisar advertências.', 'warning'); navigate('configuracoes'); return; }
     captureAttachments();
     const items = state.warnings.filter(item => ids.includes(item.id) && !(item.topicSent && item.privateSent));
     if (!items.length) { toast('Não há advertências pendentes nessa seleção.', 'warning'); return; }
@@ -680,6 +1003,7 @@
 
   async function sendReviewedWarnings() {
     if (state.posting) return;
+    if (!sourcesReady()) { $('review-dialog').close(); toast('A conferência das fontes precisa ser refeita antes do envio.', 'warning'); return; }
     const items = state.reviewIds.map(id => state.warnings.find(item => item.id === id)).filter(Boolean);
     if (!items.length) return;
     state.posting = true; const button = $('send-warnings'); setBusy(button,true,'Enviando…');
@@ -700,12 +1024,41 @@
     document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click',() => navigate(button.dataset.view)));
     $('menu-button').onclick = () => $('sidebar').classList.toggle('open'); $('sidebar-overlay').onclick = () => $('sidebar').classList.remove('open');
     $('theme-button').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark',true);
-    $('sync-nexus').onclick = () => syncNexus(true);
+    $('requirements-browser-button').onclick = () => { browserLimit = 50; renderRequirementsBrowser(); $('requirements-browser-dialog').showModal(); };
+    ['requirements-browser-search','requirements-browser-type','requirements-browser-from','requirements-browser-to'].forEach(id => $(id).addEventListener(id === 'requirements-browser-type' || id.endsWith('-from') || id.endsWith('-to') ? 'change' : 'input', () => { browserLimit = 50; renderRequirementsBrowser(); }));
+    $('requirements-browser-more').onclick = () => { browserLimit += 50; renderRequirementsBrowser(); };
+    $('sync-nexus').onclick = () => { void initializeSources(true); };
     document.querySelectorAll('.process-role').forEach(button => button.onclick = () => processRole(button.dataset.role));
     document.querySelectorAll('.copy-table').forEach(button => button.onclick = () => copyRole(button.dataset.role));
     document.querySelectorAll('.publish-highlights').forEach(button => button.onclick = openHighlightsReview);
-    document.querySelectorAll('.role-input').forEach(input => input.addEventListener('input',() => { state.raw[input.dataset.role]=input.value; persist(); }));
-    ['period-start','period-end'].forEach(id => $(id).addEventListener('change',() => { persist(); rebuildWarnings(); }));
+    document.querySelectorAll('.role-input').forEach(input => input.addEventListener('input',() => {
+      const role = input.dataset.role;
+      state.raw[role]=input.value; state.confirmedTransfers.delete(role);
+      state.results[role] = []; renderRole(role); rebuildWarnings(); updateSummaries();
+      updateNicknameNotice(role); persist();
+    }));
+    $('confirm-nickname-transfer').onclick = () => {
+      const pending = state.pendingTransfer;
+      if (!pending || !sourcesReady()) { $('nickname-transfer-dialog').close(); return; }
+      const role = pending.role, raw = $(`view-${role}`).querySelector('.role-input').value;
+      const transfers = transfersForRows(parseRoleRows(role,raw));
+      if (transferSignature(role,raw,transfers) !== pending.signature) { $('nickname-transfer-dialog').close(); toast('A listagem mudou. Confira a transferência novamente.', 'warning'); return; }
+      state.confirmedTransfers.set(role,pending.signature);
+      state.pendingTransfer = null;
+      $('nickname-transfer-dialog').close();
+      processRole(role);
+    };
+    ['period-start','period-end'].forEach(id => $(id).addEventListener('change',() => {
+      Object.keys(ROLE_CONFIG).forEach(role => { state.results[role] = []; renderRole(role); });
+      persist(); rebuildWarnings(); updateSummaries(); void initializeSources();
+    }));
+    $('sync-requirements').onclick = () => { void initializeSources(true); };
+    $('requirements-manual').onchange = event => {
+      const period = historyPeriod();
+      state.requirements.manualKey = event.target.checked && period ? period.key : '';
+      updateSourceControls();
+      if (sourcesReady()) Object.keys(ROLE_CONFIG).forEach(role => { if (clean(state.raw[role])) processRole(role, { quiet:true }); });
+    };
     $('warning-grid').addEventListener('input', event => { if (event.target.classList.contains('warning-attachment')) captureAttachments(); });
     $('warning-grid').addEventListener('click', event => { const button=event.target.closest('.preview-warning'); if (!button) return; const card=button.closest('[data-warning-id]'); openReview([card.dataset.warningId]); });
     $('review-warnings').onclick = () => openReview(state.warnings.filter(item => !(item.topicSent&&item.privateSent)).map(item => item.id));
@@ -718,11 +1071,11 @@
   function init() {
     localStorage.removeItem(CONFIG.storageKey);
     localStorage.removeItem(CONFIG.sendStorageKey);
-    loadPersisted(); defaultPeriod(); buildRoleViews(); bind();
+    loadPersisted(); defaultPeriod(); buildSettingsView(); buildRoleViews(); bind();
     setTheme(localStorage.getItem(CONFIG.themeKey) === 'light' ? 'light' : 'dark');
-    Object.keys(ROLE_CONFIG).forEach(renderRole); rebuildWarnings(); updateSummaries();
+    Object.keys(ROLE_CONFIG).forEach(role => { state.results[role] = []; renderRole(role); }); rebuildWarnings(); updateSummaries(); updateSourceControls();
     navigate(location.hash.slice(1) || 'inicio');
-    syncNexus(false);
+    void initializeSources();
   }
 
   init();
