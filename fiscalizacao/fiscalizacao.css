@@ -368,3 +368,30 @@ body .card-standard{border:1px solid var(--border)!important;border-radius:20px!
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .fc-source-main>.card-standard{background:var(--surface)!important}body #progresso-fontes{background:var(--surface)!important;border-color:var(--border)!important;color:var(--muted)!important}body #container-verificar{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}body footer.fc-footer{background:var(--surface)!important;border-color:var(--border)!important;color:var(--muted)!important}
 @import url('https://professoresdapmrcc.github.io/profassets/assistencia.css');
+.fc-requirements-state {
+  margin: 0.75rem auto 1.25rem;
+  max-width: 48rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--fc-border, rgba(154, 94, 177, .28));
+  border-radius: .9rem;
+  color: var(--fc-muted, #a99bb4);
+  font-size: .8rem;
+  line-height: 1.5;
+}
+.fc-requirements-state[data-state="ready"] { border-color: #168b66; color: #12845e; }
+.fc-requirements-state[data-state="partial"] { border-color: #c77b16; color: #bd751b; }
+.fc-requirements-state[data-state="error"] { border-color: #c44158; color: #c44158; }
+.fc-license-note, .fc-license-source {
+  margin-bottom: 1rem;
+  padding: .8rem 1rem;
+  border: 1px solid rgba(183, 117, 202, .28);
+  border-radius: .8rem;
+  font-size: .8rem;
+  line-height: 1.5;
+}
+.fc-license-source a { color: #a842bd; text-decoration: underline; }
+.fc-main :is(button, a, input, textarea, select):focus-visible,
+.fc-topbar :is(button, a):focus-visible {
+  outline: 2px solid #b846ca !important;
+  outline-offset: 3px !important;
+}

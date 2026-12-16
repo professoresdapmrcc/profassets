@@ -118,6 +118,17 @@
       container.append(card);
     }
   }
+  async function conferirLicencasAntesDoEnvio(operacoes) {
+    const licencas=operacoes.filter(a=>/cinco dias do fim da licen[cç]a/i.test(a.campos.Motivo||''));
+    if(!licencas.length)return;
+    const source=await window.FiscalRequerimentos.atualizar();
+    const oficiais=licencas.flatMap(a=>a.nicks.map(nick=>({nick,cargo:a.campos.Cargo||a.campos['Cargo atual']||''})));
+    const system=window.extrairNicksDaListagemMembros($('lista-gratificacoes').value);
+    const result=window.FiscalRequerimentos.conciliar(source,{oficiais,system,inativos:[],graduacao:[],offline:[],perfisIrregulares:[]});
+    const liberados=new Set(result.expired.map(m=>m.nick.toLocaleLowerCase('pt-BR')));
+    const pendentes=oficiais.filter(m=>!liberados.has(m.nick.toLocaleLowerCase('pt-BR')));
+    if(pendentes.length)throw new Error('A situação de '+pendentes.map(m=>m.nick).join(', ')+' mudou ou não pôde ser confirmada. Refaça a fiscalização antes de enviar.');
+  }
   function setupActions() {
     const motor=window.FiscalMotor;
     flow = window.FluxoFiscalizacao.criar({ storage: localStorage,
@@ -143,6 +154,7 @@
         window.fecharModalRevisaoBBCode();btn.disabled=true;
         try {
           const current=await conferido();
+          await conferirLicencasAntesDoEnvio(operacoes);
           notify('Enviando requerimento. Depois serão atualizados NEXUS, cartas e o registro da planilha.');
           await flow.enviar({codigo,topic:Number(topic),autor:current.usuario.nick,operacoes,informacoesCarta});
           motor.complete(ids);markMP(ids);motor.salvarEstadoAtual();btn.textContent='Envio concluído';
@@ -159,14 +171,15 @@
         }
       }
     };
-    function openCofre(btn,nick,tipo,cargo) {
+    function openCofre(btn,nick,tipo,cargo,periodo) {
       try {
-        const url=window.FluxoFiscalizacao.cofre({nick,tipo,cargo,responsavel:session.usuario.nick,periodo:new Date().toLocaleDateString('pt-BR')});
+        const hoje=new Date().toLocaleDateString('pt-BR');
+        const url=window.FluxoFiscalizacao.cofre({nick,tipo,cargo,responsavel:session.usuario.nick,periodo:periodo||`${hoje} a ${hoje}`});
         window.open(url,'_blank','noopener,noreferrer');
         notify('Formulário do cofre aberto. Confira e conclua lá; nenhuma medalha foi marcada como postada.');
       }catch(error){notify(error.message);}
     }
-    window.postarMedalha=(btn,nick,tipo,_motivo,cargo)=>openCofre(btn,nick,tipo,cargo);
+    window.postarMedalha=(btn,nick,tipo,_motivo,cargo,_chkId,periodo)=>openCofre(btn,nick,tipo,cargo,periodo);
     window.postarCofreConflito=(btn,idx)=>{
       const dados=typeof obterDadosCardConflito==='function'?obterDadosCardConflito(idx):null;
       if(!dados){notify('Abra o cofre pelo cartão do membro, após conferir nick e cargo.');return;}
@@ -210,6 +223,7 @@
       const li=document.createElement('li');li.className='fc-demo-member';li.innerHTML='<span class="fc-demo-avatar"><i class="fa-solid fa-user" aria-hidden="true"></i></span><div><strong></strong><p>Professor(a) · Não consta na lista ativa do System</p></div><span class="fc-state">Revisão pendente</span>';li.querySelector('strong').textContent=nick;list.append(li);
     }
     $('progresso-fontes').textContent='Pronto para importar · 4 fontes';
+    if($('fc-requirements-state'))$('fc-requirements-state').textContent='Na versão do fórum, os requerimentos são lidos antes da fiscalização.';
     $('texto-status-forum').textContent='Na versão do fórum, as listas serão consultadas automaticamente.';
     // Keep the full original UI visible, but neutralize every legacy action in this preview.
     for(const el of document.querySelectorAll('[onclick],[onchange]')){el.removeAttribute('onclick');el.removeAttribute('onchange');}
@@ -225,9 +239,12 @@
       return result.membros.some(nick=>String(nick).normalize('NFC').toLocaleLowerCase('pt-BR')===user.nick.normalize('NFC').toLocaleLowerCase('pt-BR'));
     }});
     await conferido();$('fc-workspace').hidden=false;$('fc-access').hidden=true;
+    await script('../contabilidade-requerimentos.js');
+    await script('./fiscalizacao-requerimentos.js');
     await script('./motor-fiscalizacao.js');
     await script('./parser_grupos_forum.js');
     window.FiscalMotor.setActor(session.usuario.nick);setupActions();
+    window.FiscalRequerimentos.ler().catch(error => notify('Requerimentos indisponíveis: ' + error.message));
     setInterval(async()=>{try{await conferido();}catch(error){$('fc-workspace').hidden=true;notify(error.message);}},300000);
   }
   boot().catch(error=>notify(error.message));

@@ -1,6 +1,6 @@
 const CHAVE_API = 'AIzaSyBQhWdy4iyFCk9Lh89x8weSIyl0knXgA34';
 const ID_PLANILHA = '1KQXx7TFtbNzMYHzOM5LMT7Fh61hiGOKZHux4K3Q6YpM';
-const INTERVALO_DADOS = 'Gerador!B4:J193';
+const INTERVALO_DADOS = 'Gerador!B4:J';
 
 const LISTA_PROXIES = [
     'https://proxydopegas.lipe81444.workers.dev/?url=',
@@ -766,6 +766,7 @@ let membrosInativos = [];
 let membrosOffline = [];
 let membrosPerfilIrregular = [];
 let graduacoesPendentes = [];
+let licencasVencidas = [];
 let membrosRemoverForum = [];
 let topicoRedirecionamento = '';
 let checkboxMPAtual = '';
@@ -1124,9 +1125,12 @@ async function iniciarVerificacao(modo) {
 
     alternarCarregamento(true);
 
-    const nicksAtivos = new Set(extrairNicksDaListagemMembros(textoSystem).map(normalizarNick));
+    const nicksSystem = extrairNicksDaListagemMembros(textoSystem);
+    const nicksAtivos = new Set(nicksSystem.map(normalizarNick));
 
     try {
+        statusProcesso.innerText = 'Conferindo requerimentos...';
+        const requerimentos = await window.FiscalRequerimentos.ler();
 
         const urlSheets = `https://sheets.googleapis.com/v4/spreadsheets/${ID_PLANILHA}/values/${encodeURIComponent(INTERVALO_DADOS)}?key=${CHAVE_API}`;
         statusProcesso.innerText = 'Carregando listagem oficial...';
@@ -1204,6 +1208,10 @@ async function iniciarVerificacao(modo) {
 
         const retirarDosGrupos = await verificarMembrosGruposHabbo(mapaMembrosOficiais, nicksAtivos, prioridadeDireto);
 
+        membrosParaVerificar.forEach(m => {
+            const ativa = window.FiscalRequerimentos.licencaAtiva(requerimentos, m.nick);
+            if (ativa !== null) m.estaLicenciado = ativa;
+        });
         const resultadoOffline = await verificarAtividadeHabbo(
             membrosParaVerificar,
             prioridadeDireto,
@@ -1212,7 +1220,20 @@ async function iniciarVerificacao(modo) {
         );
         const offline = resultadoOffline.offline;
         const perfisIrregulares = resultadoOffline.perfisIrregulares;
-        const errosVerificacao = resultadoOffline.erros;
+        const conferencia = window.FiscalRequerimentos.conciliar(requerimentos, {
+            oficiais: [...mapaMembrosOficiais.values()], system: nicksSystem,
+            inativos: inativosFinal, graduacao: graduacaoFinal,
+            offline, perfisIrregulares
+        });
+        const licencasConferidas = conferencia.expired.filter(m => {
+            if (obterAcao(m.cargo).tipo === m.tipo) return true;
+            conferencia.reviews.push({ nick: m.nick, cargo: m.cargo, motivo: 'Confira o cargo antes da medida por licença vencida.', url: m.requerimento });
+            return false;
+        });
+        const errosVerificacao = [...resultadoOffline.erros, ...conferencia.reviews];
+        const aliases = conferencia.aliases;
+        const removerDoForumConferido = removerDoForum.filter(m => !aliases.has(normalizarNick(m.nick)));
+        retirarDosGrupos.retirar = retirarDosGrupos.retirar.filter(m => !aliases.has(normalizarNick(m.nick)));
 
         const enriquecerComDadosHabbo = (lista) => {
             lista.forEach(m => {
@@ -1229,15 +1250,16 @@ async function iniciarVerificacao(modo) {
                 m.isAdminNoGrupo = retirarDosGrupos.sets.admins.has(nickLower);
             });
         };
-        enriquecerComDadosHabbo(inativosFinal);
-        enriquecerComDadosHabbo(graduacaoFinal);
-        enriquecerComDadosHabbo(offline);
-        enriquecerComDadosHabbo(perfisIrregulares);
+        enriquecerComDadosHabbo(conferencia.inativos);
+        enriquecerComDadosHabbo(conferencia.graduacao);
+        enriquecerComDadosHabbo(conferencia.offline);
+        enriquecerComDadosHabbo(conferencia.perfisIrregulares);
+        enriquecerComDadosHabbo(licencasConferidas);
 
         alternarCarregamento(false);
-        exibirResultados(inativosFinal, offline, perfisIrregulares, graduacaoFinal, removerDoForum, retirarDosGrupos, errosVerificacao);
+        exibirResultados(conferencia.inativos, conferencia.offline, conferencia.perfisIrregulares, conferencia.graduacao, removerDoForumConferido, retirarDosGrupos, errosVerificacao, licencasConferidas);
 
-        registrarVerificacaoNaPlanilha(inativosFinal, graduacaoFinal, offline, perfisIrregulares, removerDoForum, retirarDosGrupos, textoSystem, errosVerificacao);
+        registrarVerificacaoNaPlanilha(conferencia.inativos, conferencia.graduacao, conferencia.offline, conferencia.perfisIrregulares, removerDoForumConferido, retirarDosGrupos, textoSystem, errosVerificacao);
 
     } catch (erro) {
         alternarCarregamento(false);
@@ -1326,7 +1348,7 @@ async function buscarMembrosGrupoHabbo(groupId, prioridadeDireto = false) {
         return dados;
     } catch (e) {
         console.warn('[Grupos] Erro crítico ao buscar membros do grupo', groupId, e);
-        return [];
+        throw e;
     }
 }
 
@@ -1522,13 +1544,7 @@ async function verificarMembrosGruposHabbo(mapaMembrosOficiais, nicksNoSystem, p
     } catch (erro) {
         console.error('Erro crítico na verificação de grupos:', erro);
         showToast('Erro ao buscar dados dos grupos do Habbo. Verifique o console ou tente novamente.', 'error');
-        return {
-            retirar: [], imunes: [], subgrupos: [], outros: [],
-            sets: {
-                spp: new Set(), dep: new Set(), cdc: new Set(),
-                prof: new Set(), grad: new Set(), admins: new Set()
-            }
-        };
+        throw erro;
     }
 }
 
@@ -1832,6 +1848,7 @@ window.alternarTab = function (tipo) {
 const CONFIG_PROGRESSO_ABAS = {
     inativos: { seletor: '[id^="card-inativos-"]', alerta: 'status-alert-red' },
     graduacao: { seletor: '[id^="card-graduacao-"]', alerta: 'status-alert-red' },
+    licencas: { seletor: '[id^="card-licencas-"]', alerta: 'status-alert-red' },
     offline: { seletor: '[id^="card-offline-"]', alerta: 'status-alert-red' },
     'perfil-irregular': { seletor: '[id^="card-perfil-irregular-"]', alerta: 'status-alert-amber' },
     'remover-forum': { seletor: '[id^="card-remover-forum-"]', alerta: 'status-alert-amber' },
@@ -1907,6 +1924,7 @@ window.atualizarProgressoPorCheckboxId = function (chkId) {
     }
     if (firstId.includes('inativos')) verificarProgressoAba('inativos');
     else if (firstId.includes('graduacao')) verificarProgressoAba('graduacao');
+    else if (firstId.includes('licencas')) verificarProgressoAba('licencas');
     else if (firstId.includes('offline')) verificarProgressoAba('offline');
     else if (firstId.includes('perfil-irregular')) verificarProgressoAba('perfil-irregular');
     else if (firstId.includes('remover-forum')) verificarProgressoAba('remover-forum');
@@ -1922,16 +1940,26 @@ function escaparHtmlSeguro(valor) {
         .replace(/'/g, '&#039;');
 }
 
-function exibirResultados(inativos, offline, perfisIrregulares, graduacao, removerForum = [], retirarDosGrupos = { retirar: [], imunes: [], subgrupos: [], outros: [] }, errosVerificacao = []) {
+function urlRequerimentoSeguro(valor) {
+    if (!valor) return '';
+    try {
+        const url = new URL(valor, 'https://www.policiarcc.com');
+        return url.origin === 'https://www.policiarcc.com' ? url.href : '';
+    } catch (_) { return ''; }
+}
+
+function exibirResultados(inativos, offline, perfisIrregulares, graduacao, removerForum = [], retirarDosGrupos = { retirar: [], imunes: [], subgrupos: [], outros: [] }, errosVerificacao = [], licencas = []) {
     retirarDosGrupos.outros = retirarDosGrupos.outros || [];
     membrosInativos = inativos;
     membrosOffline = offline;
     membrosPerfilIrregular = perfisIrregulares;
     graduacoesPendentes = graduacao;
+    licencasVencidas = licencas;
     membrosRemoverForum = removerForum;
 
     atualizarContagemPendenteAba('inativos', inativos.length);
     atualizarContagemPendenteAba('graduacao', graduacao.length);
+    atualizarContagemPendenteAba('licencas', licencas.length);
     atualizarContagemPendenteAba('offline', offline.length);
     atualizarContagemPendenteAba('perfil-irregular', perfisIrregulares.filter(m => m.situacao !== 'aguardando').length);
     atualizarContagemPendenteAba('remover-forum', removerForum.length);
@@ -1949,6 +1977,8 @@ function exibirResultados(inativos, offline, perfisIrregulares, graduacao, remov
 
     const counterGraduacao = document.getElementById('contador-graduacao');
     if (counterGraduacao) counterGraduacao.innerText = graduacao.length + " encontrados";
+    const counterLicencas = document.getElementById('contador-licencas');
+    if (counterLicencas) counterLicencas.innerText = licencas.length + " encontrados";
 
     const counterRemoverForum = document.getElementById('contador-remover-forum');
     if (counterRemoverForum) counterRemoverForum.innerText = removerForum.length + " encontrados";
@@ -1961,6 +1991,7 @@ function exibirResultados(inativos, offline, perfisIrregulares, graduacao, remov
 
     const renderizarLista = (lista, containerId, tipo) => {
         const container = document.getElementById(containerId);
+        if (!container) return;
         const divAcoes = document.getElementById('acoes-' + tipo);
 
         if (lista.length > 0) {
@@ -1979,11 +2010,13 @@ function exibirResultados(inativos, offline, perfisIrregulares, graduacao, remov
 
     renderizarLista(inativos, 'lista-inativos', 'inativos');
     renderizarLista(graduacao, 'lista-graduacao', 'graduacao');
+    renderizarLista(licencas, 'lista-licencas', 'licencas');
     renderizarLista(offline, 'lista-offline', 'offline');
     renderizarLista(perfisIrregulares, 'lista-perfil-irregular', 'perfil-irregular');
     renderizarLista(removerForum, 'lista-remover-forum', 'remover-forum');
 
     const abasCondicionais = [
+        { tipo: 'licencas', possuiResultados: licencas.length > 0 },
         { tipo: 'remover-forum', possuiResultados: removerForum.length > 0 },
         { tipo: 'retirar-grupos', possuiResultados: retirarDosGrupos.retirar.length > 0 }
     ];
@@ -2045,15 +2078,16 @@ function exibirResultados(inativos, offline, perfisIrregulares, graduacao, remov
             if (contadorErros) contadorErros.innerText = errosVerificacao.length + ' encontrados';
             listaErros.innerHTML = errosVerificacao.map((e, idx) => `
                 <li class="bg-red-50/50 dark:bg-red-950/10 border border-red-200/60 dark:border-red-900/30 rounded-xl p-4 flex items-center gap-3 group hover:border-red-400 dark:hover:border-red-700 transition-all">
-                    <img src="https://www.habbo.com.br/habbo-imaging/avatarimage?img_format=png&user=${e.nick}&direction=2&head_direction=3&size=s&headonly=1"
+                    <img src="https://www.habbo.com.br/habbo-imaging/avatarimage?img_format=png&user=${encodeURIComponent(e.nick)}&direction=2&head_direction=3&size=s&headonly=1"
                         class="w-10 h-10 rounded-lg border border-red-200 dark:border-red-800 bg-red-100 dark:bg-red-900/30 object-contain scale-150 translate-y-0.5"
                         onerror="this.style.display='none'">
                     <div class="flex-grow min-w-0">
-                        <h4 class="font-bold text-sm text-slate-800 dark:text-slate-200 truncate">${e.nick}</h4>
-                        <p class="text-[10px] text-slate-400 dark:text-slate-500 font-mono truncate">${e.cargo}</p>
-                        <p class="text-[10px] text-red-500 dark:text-red-400 mt-0.5 flex items-center gap-1"><i class="fa-solid fa-circle-xmark text-[8px]"></i>${e.motivo}</p>
+                        <h4 class="font-bold text-sm text-slate-800 dark:text-slate-200 truncate">${escaparHtmlSeguro(e.nick)}</h4>
+                        <p class="text-[10px] text-slate-400 dark:text-slate-500 font-mono truncate">${escaparHtmlSeguro(e.cargo)}</p>
+                        <p class="text-[10px] text-red-500 dark:text-red-400 mt-0.5 flex items-center gap-1"><i class="fa-solid fa-circle-xmark text-[8px]"></i>${escaparHtmlSeguro(e.motivo)}</p>
+                        ${urlRequerimentoSeguro(e.url) ? `<a href="${escaparHtmlSeguro(urlRequerimentoSeguro(e.url))}" target="_blank" rel="noopener noreferrer" class="text-xs text-purple-600 underline">Abrir requerimento</a>` : ''}
                     </div>
-                    <a href="https://www.habbo.com.br/profile/${e.nick}" target="_blank"
+                    <a href="https://www.habbo.com.br/profile/${encodeURIComponent(e.nick)}" target="_blank"
                         class="shrink-0 w-8 h-8 rounded-lg bg-white dark:bg-slate-800 shadow-sm border border-slate-200 dark:border-slate-700 flex items-center justify-center text-red-500 hover:scale-110 transition-transform"
                         title="Ver perfil no Habbo">
                         <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
@@ -2196,12 +2230,14 @@ function exibirResultados(inativos, offline, perfisIrregulares, graduacao, remov
     containerResultados.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     if (inativos.length > 0) alternarTab('inativos');
+    else if (licencas.length > 0) alternarTab('licencas');
     else if (graduacao.length > 0) alternarTab('graduacao');
     else if (offline.length > 0) alternarTab('offline');
     else if (perfisIrregulares.length > 0) alternarTab('perfil-irregular');
     else if (removerForum.length > 0) alternarTab('remover-forum');
     else if (retirarDosGrupos.retirar.length > 0) alternarTab('retirar-grupos');
     else if (retirarDosGrupos.outros.length > 0) alternarTab('outros');
+    else if (errosVerificacao.length > 0) alternarTab('erros');
 }
 
 async function buscarDadosGrupoHabbo(groupId, prioridadeDireto = false) {
@@ -2518,6 +2554,10 @@ function criarCardMembro(m, idx, tipo) {
         badgeStatus = `<span class="bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider">${tipoGraduacao} · ${textoAtraso}</span>`;
         tipoAcao = m.tipo;
     }
+    if (tipo === 'licencas') {
+        tipoAcao = m.tipo;
+        badgeStatus = `<span class="bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300 text-[10px] px-2.5 py-1 rounded-full font-bold uppercase">${m.tipo === 'expulsao' ? 'Expulsão' : 'Rebaixamento'} · prazo encerrado em ${escaparHtmlSeguro(m.prazoRetorno)}</span>`;
+    }
     if (tipo === 'offline') {
         let tempoOffline = `${m.dias}d`;
         let acessoInfo = '';
@@ -2573,7 +2613,7 @@ function criarCardMembro(m, idx, tipo) {
              </span>`;
     }
 
-    const mostrarOpcoesTirar = tipo === 'inativos' || tipo === 'offline' || tipo === 'graduacao' || (tipo === 'perfil-irregular' && m.podePunir);
+    const mostrarOpcoesTirar = tipo === 'inativos' || tipo === 'offline' || tipo === 'graduacao' || tipo === 'licencas' || (tipo === 'perfil-irregular' && m.podePunir);
     const nickArgumento = JSON.stringify(m.nick).replace(/"/g, '&quot;');
     const conteudoPerfilAguardando = tipo === 'perfil-irregular' && !m.podePunir ? `
         <p class="text-[11px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-tighter bg-slate-100 dark:bg-slate-800/50 px-2.5 py-1 rounded-full inline-block mb-4 border border-transparent dark:border-slate-800/50">${m.cargo}</p>
@@ -2770,6 +2810,7 @@ function criarCardMembro(m, idx, tipo) {
                 </div>
 
                 ${avisoAdmin}
+                ${tipo === 'licencas' ? `<p class="fc-license-source">Licença encerrada em ${escaparHtmlSeguro(m.fimLicenca)}. Nenhum retorno localizado. <a href="${escaparHtmlSeguro(m.requerimento)}" target="_blank" rel="noopener noreferrer">Abrir requerimento</a></p>` : ''}
 
                 ${contentHtml}
             </div>
@@ -2794,8 +2835,11 @@ function alternarCarregamento(ativo) {
 }
 
 function obterAcao(cargo) {
-    const indiceCargoAtual = HIERARQUIA.findIndex(rank => cargo.toLowerCase().includes(rank.toLowerCase()));
-    if (indiceCargoAtual === -1 || indiceCargoAtual === HIERARQUIA.length - 1) {
+    const normalizarCargo = valor => String(valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\([ao]\)/g, '').replace(/[^a-z0-9]/g, '');
+    const atual = normalizarCargo(cargo);
+    const indiceCargoAtual = HIERARQUIA.findIndex(rank => atual === normalizarCargo(rank));
+    if (indiceCargoAtual === -1) return { nome: 'REVISAR CARGO', novoCargo: null, tipo: null };
+    if (indiceCargoAtual === HIERARQUIA.length - 1) {
         return { nome: 'EXPULSÃO', novoCargo: null, tipo: 'expulsao' };
     }
     const novoCargo = HIERARQUIA[indiceCargoAtual + 1];
@@ -2887,6 +2931,8 @@ function agruparMembros(lista, tipoModal) {
             acaoNome = dadosAcao.nome;
             motivo = tipoModal === 'req-grad'
                 ? "Não realizou a graduação no prazo"
+                : tipoModal === 'req-licencas'
+                    ? "Não retornou após o prazo de cinco dias do fim da licença"
                 : tipoModal === 'actions-perfil-irregular'
                     ? "Permanência com a visibilidade do perfil desativada após notificação"
                     : "Limite de dias offline";
@@ -2950,6 +2996,8 @@ function agruparMembrosComIdx(lista, tipoModal) {
             acaoNome = dadosAcao.nome;
             motivo = tipoModal === 'req-grad'
                 ? "Não realizou a graduação no prazo"
+                : tipoModal === 'req-licencas'
+                    ? "Não retornou após o prazo de cinco dias do fim da licença"
                 : tipoModal === 'actions-perfil-irregular'
                     ? "Permanência com a visibilidade do perfil desativada após notificação"
                     : "Limite de dias offline";
@@ -3011,6 +3059,9 @@ function abrirModal(tipo) {
     } else if (tipo === 'req-grad') {
         listaFonte = graduacoesPendentes.map((m, i) => ({ ...m, _idx: i }));
         prefixoId = 'req-graduacao';
+    } else if (tipo === 'req-licencas') {
+        listaFonte = licencasVencidas.map((m, i) => ({ ...m, _idx: i }));
+        prefixoId = 'req-licencas';
     } else if (tipo === 'actions-offline') {
         listaFonte = membrosOffline.map((m, i) => ({ ...m, _idx: i }));
         prefixoId = 'req-offline';
@@ -3023,6 +3074,8 @@ function abrirModal(tipo) {
         ? 'inativos'
         : tipo === 'req-grad'
             ? 'graduacao'
+            : tipo === 'req-licencas'
+                ? 'licencas'
             : tipo === 'actions-perfil-irregular' ? 'perfil-irregular' : 'offline';
     listaFonte = listaFonte.filter(m => {
         const card = document.getElementById(`card-${tipoCard}-${m._idx}`);
@@ -3046,13 +3099,15 @@ function abrirModal(tipo) {
     const grupos = agruparMembrosComIdx(listaFonte, tipo);
     let coletivaHTML = '';
     Object.values(grupos).forEach(g => {
-        if (g.membros.length > 1) {
+        if (g.membros.length > 1 && tipo !== 'req-licencas') {
             const nicks = g.membros.map(m => m.nick).join(' / ');
             const camposLote = { ...g.camposBase, Nickname: nicks };
             const bbcodeLote = criarBBCode(g.acaoNome, camposLote);
             const idsReq = g.indices.map(idx => `chk-${prefixoId}-${idx}`).join(',');
             const idsMedalPrefix = prefixoId === 'req-graduacao'
                 ? 'graduacao'
+                : prefixoId === 'req-licencas'
+                    ? 'licencas'
                 : prefixoId === 'req-offline'
                     ? 'offline'
                     : prefixoId === 'req-perfil-irregular' ? 'perfil-irregular' : '';
@@ -3150,7 +3205,7 @@ function abrirModal(tipo) {
             botoes += `
                     <button class="btn ${medalFeita ? 'bg-green-600 cursor-default' : 'bg-purple-600 hover:bg-purple-700'} text-white flex-1 py-2 rounded-lg text-sm flex items-center justify-center gap-2"
                         ${medalFeita ? 'disabled' : ''}
-                        onclick="postarMedalha(this, '${m.nick}', '${tipoAcao}', '${motivo}', '${m.cargo}', '${medalChkId}')">
+                        onclick="postarMedalha(this, '${m.nick}', '${tipoAcao}', '${motivo}', '${m.cargo}', '${medalChkId}', '${m.periodoCofre || ''}')">
                         <i class="fa-solid ${medalFeita ? 'fa-check' : 'fa-medal'}"></i> ${medalFeita ? 'Postada' : 'Postar Medalha'}
                     </button>`;
         }
@@ -3207,6 +3262,24 @@ function abrirModal(tipo) {
 
             const motivoMedalha = m.tipo === 'expulsao' ? "Expulsão do grupo de tarefas." : "Infração cometida no grupo de tarefas.";
             conteudoHTML += gerarItem(m, acao, criarBBCode(acao, campos), m.tipo, motivoMedalha, campos["Motivo"], `chk-req-graduacao-${i}`, `chk-medal-graduacao-${i}`, tipo);
+        });
+    } else if (tipo === 'req-licencas') {
+        tituloModal.innerHTML = '<i class="fa-solid fa-calendar-xmark text-rose-500"></i> Revisar licenças sem retorno';
+        listaFonte.forEach(m => {
+            const i = m._idx;
+            const dadosAcao = obterAcao(m.cargo);
+            if (!dadosAcao.tipo || dadosAcao.tipo !== m.tipo) return;
+            const acao = dadosAcao.nome;
+            const motivo = `Não retornou após o prazo de cinco dias do fim da licença (${m.fimLicenca})`;
+            const campos = { Nickname: m.nick, Motivo: motivo, Data: hoje };
+            if (acao === 'EXPULSÃO') {
+                campos.Cargo = m.cargo;
+                campos['Permissão'] = 'Conselho da Segurança';
+            } else {
+                campos['Cargo atual'] = m.cargo;
+                campos['Novo cargo'] = dadosAcao.novoCargo;
+            }
+            conteudoHTML += gerarItem(m, acao, criarBBCode(acao, campos), dadosAcao.tipo, motivo, motivo, `chk-req-licencas-${i}`, `chk-medal-licencas-${i}`, tipo);
         });
     } else if (tipo === 'actions-offline') {
         tituloModal.innerHTML = '<i class="fa-solid fa-clock text-amber-500"></i> Postar Ações Offline';
