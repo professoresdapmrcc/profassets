@@ -696,7 +696,7 @@
   }
 
   function mergeMemberRoster(role, submittedRows) {
-    const config = ROLE_CONFIG[role], byNick = new Map(), conflicts = [];
+    const config = ROLE_CONFIG[role], byNick = new Map(), firstNick = new Map(), conflicts = [];
     submittedRows.forEach(row => {
       const history = historyDecision(row.nick);
       if (history?.exitedAtPeriod || (history?.role && history.role !== role)) return;
@@ -705,15 +705,15 @@
       if (state.nexusReady && record && !memberExistedByPeriod(record) && !transfersForRows([row]).length) return;
       const candidate = { ...row, nick:nickForPeriod(row.nick) };
       const previous = byNick.get(id);
-      if (!previous) { byNick.set(id, candidate); return; }
+      if (!previous) { byNick.set(id, candidate); firstNick.set(id, row.nick); return; }
       const a = productionValues(role, previous), b = productionValues(role, candidate);
       if (JSON.stringify(a) === JSON.stringify(b)) return;
       const empty = values => values.every(value => value === 0 || value == null || value === '' || value === 'NÃO ENVIADA');
-      if (empty(a)) { byNick.set(id, candidate); return; }
+      if (empty(a)) { byNick.set(id, candidate); firstNick.set(id, row.nick); return; }
       if (empty(b)) return;
-      conflicts.push(candidate.nick);
+      conflicts.push({ first:firstNick.get(id), second:row.nick, expected:candidate.nick });
     });
-    if (conflicts.length) return { rows:[], conflicts:[...new Set(conflicts)] };
+    if (conflicts.length) return { rows:[], conflicts };
     if (!state.nexusReady) return { rows:[...byNick.values()], conflicts:[] };
     state.nexusRows.forEach(record => {
       const nick = clean(field(record,['NICKNAME','NICK','USUARIO']));
@@ -745,7 +745,13 @@
     const merged = mergeMemberRoster(role,submitted);
     if (merged.conflicts.length) {
       state.results[role] = []; renderRole(role); rebuildWarnings(); updateSummaries();
-      if (!options.quiet) toast(`Há produção diferente para nicks da mesma pessoa: ${merged.conflicts.join(', ')}. Confira e mantenha uma única linha.`, 'warning');
+      if (!options.quiet) {
+        const conflict = merged.conflicts[0];
+        const message = normalize(conflict.first) === normalize(conflict.second)
+          ? `O nick ${conflict.first} aparece duas vezes com produções diferentes. Confira os valores e a porcentagem; mantenha apenas uma linha.`
+          : `A mesma pessoa aparece com dois nicks: ${conflict.first} e ${conflict.second}. Confira a produção, corrija a porcentagem e mantenha só ${conflict.expected} para esta semana; apague a outra linha.`;
+        toast(message + (merged.conflicts.length > 1 ? ' Há outros casos para conferir.' : ''), 'warning');
+      }
       return;
     }
     const rows = merged.rows;

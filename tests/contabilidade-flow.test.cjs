@@ -87,6 +87,7 @@ const tick = () => new Promise(resolve=>setTimeout(resolve,0));
   window.document.querySelector('#view-professores .process-role').click();
   window.document.getElementById('confirm-nickname-transfer').click();
   assert.equal(window.document.querySelectorAll('#view-professores .result-table tbody tr').length,0,'produção divergente deve exigir conferência');
+  assert.match(window.document.querySelector('#toast-container .toast:last-child span').textContent,/dois nicks: Ana e NovaAna.*corrija a porcentagem.*apague a outra linha/);
   window.document.getElementById('period-end').value = '2026-12-02';
   window.document.getElementById('period-end').dispatchEvent(new window.Event('change'));
   await tick();
