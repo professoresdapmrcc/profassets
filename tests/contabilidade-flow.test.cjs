@@ -128,6 +128,34 @@ const tick = () => new Promise(resolve=>setTimeout(resolve,0));
   window.document.querySelector('#view-professores .process-role').click();
   assert.equal(window.document.querySelectorAll('#view-professores .result-table tbody tr').length,0);
   assert.match(window.document.querySelector('#toast-container .toast:last-child span').textContent,/corrija o nickname no texto colado/i);
+  window.document.getElementById('sync-requirements').click();
+  await tick();
+  const departures = [
+    { nick:'renanBRss', chave:'RENANBRSS', grupo:'saida', tipo:'saida', cargo:'Graduador(a)', dia:day(2026,11,2), post:'888' },
+    { nick:'ProfSai', chave:'PROFSAI', grupo:'saida', tipo:'saida', cargo:'Professor(a)', dia:day(2026,11,3), post:'889' },
+    { nick:'CoordSai', chave:'COORDSAI', grupo:'saida', tipo:'saida', cargo:'Coordenador(a)', dia:day(2026,11,2), post:'890' },
+    { nick:'SemMeta', chave:'SEMMETA', grupo:'saida', tipo:'saida', cargo:'Graduador(a)', dia:day(2026,11,2), post:'891' },
+    { nick:'Expulso', chave:'EXPULSO', grupo:'saida', tipo:'expulsao', cargo:'Professor(a)', dia:day(2026,11,2), post:'892' }
+  ];
+  releaseRequirements({ mensagens:[{ events:[event,transfer,software,...departures] }], inicioTopico:day(2026,10,1), semData:0 });
+  await tick(); await tick();
+  window.document.querySelector('#view-graduadores .role-input').value = 'NICK\tGRADUAÇÃO I\tGRADUAÇÃO II\nrenanBRss\t1\t0\nSemMeta\t0\t0';
+  window.document.querySelector('#view-graduadores .process-role').click();
+  const graduatorRows = [...window.document.querySelectorAll('#view-graduadores .result-table tbody tr')];
+  const renan = graduatorRows.find(row => row.cells[0].textContent === 'renanBRss');
+  assert.ok(renan,'quem saiu com produção deve permanecer na consulta de graduadores');
+  assert.match(renan.textContent,/CASO ESPECIAL.*SAÍDA/);
+  assert.equal(graduatorRows.some(row => row.cells[0].textContent === 'SemMeta'),false,'saída sem produção não deve ser adicionada');
+  window.document.querySelector('#view-professores .role-input').value = 'NICK\tCRO\tCAC\tCAP\tACL\nProfSai\t4\t0\t0\t0\nExpulso\t1\t0\t0\t0';
+  window.document.querySelector('#view-professores .process-role').click();
+  const teacherRows = [...window.document.querySelectorAll('#view-professores .result-table tbody tr')];
+  assert.match(teacherRows.find(row => row.cells[0].textContent === 'ProfSai').textContent,/CASO ESPECIAL.*SAÍDA/);
+  assert.match(teacherRows.find(row => row.cells[0].textContent === 'Expulso').textContent,/CASO ESPECIAL.*EXPULSÃO/);
+  window.document.querySelector('#view-coordenadores .role-input').value = 'NICK\tCARTA DE AUXÍLIO\tACOMPANHAMENTOS\tORIENTAÇÕES\tCOP\tCDA\nCoordSai\tNÃO ENVIADA\t2\t2\t0\t0';
+  window.document.querySelector('#view-coordenadores .process-role').click();
+  const coordinator = [...window.document.querySelectorAll('#view-coordenadores .result-table tbody tr')].find(row => row.cells[0].textContent === 'CoordSai');
+  assert.match(coordinator.textContent,/CASO ESPECIAL.*SAÍDA/);
+  assert.doesNotMatch(coordinator.textContent,/CARTA DE AUXÍLIO NÃO ENVIADA/);
   console.log('Fluxo sequencial, janela mensal, licença e troca de nick: OK');
   window.close();
 })().catch(error=>{ console.error(error); window.close(); process.exitCode=1; });

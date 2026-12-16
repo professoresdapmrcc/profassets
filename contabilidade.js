@@ -338,11 +338,12 @@
     const firstAfter = changes.find(event => (event.dataCampo ?? event.dia) > periodEnd);
     const role = roleFromHistory(lastBefore?.cargoNovo || firstAfter?.cargoAtual || current?.cargo || '');
     const enteredAfterPeriod = !atPeriod && current?.grupo === 'entrada' && (current.dataCampo ?? current.dia) > periodEnd;
+    const leftAtPeriod = atPeriod?.grupo === 'saida';
     const startDate = parseDate($('period-start').value), startDay = cutoff(startDate);
     const entry = movements.filter(event => event.grupo === 'entrada' && (event.dataCampo ?? event.dia) <= periodEnd).at(-1);
     const license = info.licenses.get(root);
     const licensed = Boolean(license?.intervalos.some(interval => interval.ini <= periodEnd && interval.fim > startDay));
-    return { role, exitedAtPeriod:atPeriod?.grupo === 'saida' || enteredAfterPeriod, exitedNow:current?.grupo === 'saida', exit:current, entryDay:entry?.dataCampo ?? entry?.dia, licensed };
+    return { role, enteredAfterPeriod, leftAtPeriod, exitedAtPeriod:leftAtPeriod || enteredAfterPeriod, exitedNow:current?.grupo === 'saida', exit:current?.grupo === 'saida' ? current : leftAtPeriod ? atPeriod : null, entryDay:entry?.dataCampo ?? entry?.dia, licensed };
   }
 
   function identityKey(nick) {
@@ -651,9 +652,9 @@
   function nexusException(nick, role, belowGoal) {
     // Mudanças funcionais posteriores não anulam a produção já feita na semana.
     // Assim como na planilha, exceções só substituem o resultado quando a meta falhou.
-    if (!belowGoal) return '';
     const history = historyDecision(nick);
-    if (history?.exitedAtPeriod) return history.exit?.tipo === 'expulsao' ? 'EXPULSÃO' : 'SAÍDA DA COMPANHIA';
+    if (history?.leftAtPeriod || history?.exitedNow) return history.exit?.tipo === 'expulsao' ? 'EXPULSÃO' : 'SAÍDA';
+    if (!belowGoal) return '';
     if (history?.licensed) return 'LICENÇA';
     if (!state.nexusReady) return '';
     const config = ROLE_CONFIG[role], direct = state.nexusRows.get(normalize(nick));
@@ -725,7 +726,8 @@
         const total = Number.isFinite(row.sourceTotal) ? row.sourceTotal : (row.acompanhamentos + row.orientacoes + row.cop + row.cda) * .5;
         const failed = total < 1 || row.carta === 'NÃO ENVIADA';
         const baseStatus = !failed ? (total >= 2 ? 'EXCELENTE' : total >= 1.25 ? 'ÓTIMO' : 'REGULAR') : 'IRREGULAR';
-        const reason = row.carta === 'NÃO ENVIADA' && total >= 1 ? 'CARTA DE AUXÍLIO NÃO ENVIADA' : nexusException(row.nick, role, failed);
+        const exception = nexusException(row.nick, role, failed);
+        const reason = exception === 'SAÍDA' || exception === 'EXPULSÃO' ? exception : row.carta === 'NÃO ENVIADA' && total >= 1 ? 'CARTA DE AUXÍLIO NÃO ENVIADA' : exception;
         return { ...row, total, status:reason ? 'CASO ESPECIAL' : baseStatus, motivo:reason };
       }
       const total = row.grad1 + row.grad2, reason = nexusException(row.nick, role, total < 2);
@@ -746,11 +748,18 @@
     return [row.grad1,row.grad2];
   }
 
+  function hasRecordedProduction(role, row) {
+    if (Number(row.sourceTotal) > 0) return true;
+    const columns = role === 'professores' ? ['cro','cac','cap','acl'] : role === 'coordenadores' ? ['acompanhamentos','orientacoes','cop','cda'] : ['grad1','grad2'];
+    return columns.some(column => Number(row[column]) > 0);
+  }
+
   function mergeMemberRoster(role, submittedRows) {
     const config = ROLE_CONFIG[role], byNick = new Map(), firstNick = new Map(), conflicts = [];
     submittedRows.forEach(row => {
       const history = historyDecision(row.nick);
-      if (history?.exitedAtPeriod || (history?.role && history.role !== role)) return;
+      const departed = history?.leftAtPeriod || history?.exitedNow;
+      if (history?.enteredAfterPeriod || (departed && !hasRecordedProduction(role,row)) || (!departed && history?.role && history.role !== role)) return;
       const id = identityKey(row.nick);
       const record = [...state.nexusRows.values()].find(item => identityKey(field(item,['NICKNAME','NICK','USUARIO'])) === id);
       if (state.nexusReady && record && !memberExistedByPeriod(record) && !transfersForRows([row]).length) return;
@@ -771,7 +780,7 @@
       const cargo = field(record,['CARGO','FUNCAO']);
       const history = historyDecision(nick);
       const id = identityKey(nick);
-      if (!nick || !memberExistedByPeriod(record) || history?.exitedAtPeriod || (history?.role && history.role !== role) || currentRoleReason(cargo,config.cargo) !== '' || byNick.has(id)) return;
+      if (!nick || !memberExistedByPeriod(record) || history?.exitedAtPeriod || history?.exitedNow || (history?.role && history.role !== role) || currentRoleReason(cargo,config.cargo) !== '' || byNick.has(id)) return;
       const periodNick = nickForPeriod(nick);
       if (role === 'professores') byNick.set(id,{nick:periodNick,cro:0,cac:0,cap:0,acl:0});
       else if (role === 'coordenadores') byNick.set(id,{nick:periodNick,carta:'NÃO ENVIADA',acompanhamentos:0,orientacoes:0,cop:0,cda:0});
