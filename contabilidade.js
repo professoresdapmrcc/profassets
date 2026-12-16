@@ -369,6 +369,52 @@
     return [...identities].flatMap(id => (state.requirements.byRoot.get(id) || []).filter(event => event.tipo === 'transferencia' && event.nickAntigo && event.nickNovo));
   }
 
+  function nicknameDivergences(rows, role) {
+    if (!historyUsable()) return [];
+    const exact = rows.flatMap(row => {
+      const transfers = transfersForRows([row]);
+      if (!transfers.length) return [];
+      const expected = nickForPeriod(row.nick);
+      if (normalize(row.nick) === normalize(expected)) return [];
+      const alsoListed = rows.some(other => other !== row && identityKey(other.nick) === identityKey(row.nick) && normalize(other.nick) === normalize(expected));
+      return [{ ranking:row.nick, expected, alsoListed, event:transfers.at(-1) }];
+    });
+    if (!state.nexusReady) return exact;
+    const closeNick = (left, right) => {
+      const a = normalize(left), b = normalize(right);
+      const firstLetter = value => value.replace(/^[^A-Z0-9]+/,'')[0];
+      if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1 || firstLetter(a) !== firstLetter(b) || a === b) return false;
+      if (a.length === b.length) {
+        const positions = [...a].map((character,index) => character === b[index] ? -1 : index).filter(index => index >= 0);
+        return positions.length === 1 || (positions.length === 2 && positions[1] === positions[0] + 1 && a[positions[0]] === b[positions[1]] && a[positions[1]] === b[positions[0]]);
+      }
+      const [shorter,longer] = a.length < b.length ? [a,b] : [b,a];
+      for (let index = 0; index < longer.length; index++) if (longer.slice(0,index) + longer.slice(index+1) === shorter) return true;
+      return false;
+    };
+    const official = [...state.nexusRows.values()].map(record => {
+      const nick = clean(field(record,['NICKNAME','NICK','USUARIO']));
+      const expected = nickForPeriod(nick);
+      const events = state.requirements.byRoot.get(identityKey(nick)) || [];
+      const event = events.find(item => !item.cancelado && !item.riscado && (normalize(item.nick) === normalize(expected) || normalize(item.nickNovo) === normalize(expected)));
+      const validRole = currentRoleReason(field(record,['CARGO','FUNCAO']),ROLE_CONFIG[role].cargo) === '' || historyDecision(nick)?.role === role;
+      return { nick, expected, event:validRole ? event : null };
+    }).filter(item => item.nick && item.event);
+    const possible = rows.flatMap(row => {
+      if (state.nexusRows.has(normalize(row.nick)) || state.requirements.byRoot.has(identityKey(row.nick))) return [];
+      const matches = official.filter(item => closeNick(row.nick,item.expected));
+      return matches.length === 1 ? [{ ranking:row.nick, expected:matches[0].expected, event:matches[0].event, possible:true }] : [];
+    });
+    return [...exact,...possible];
+  }
+
+  function nicknameDivergenceMessage(item) {
+    if (item.possible) return `Possível divergência de nickname: no requerimento e na NexusList consta ${item.expected}; no ranking está ${item.ranking}. Verifique o membro e corrija o nickname no texto colado antes de gerar a consulta.`;
+    return item.alsoListed
+      ? `No requerimento, o nick para esta semana é ${item.expected}, mas o ranking também contém ${item.ranking}. Apague a linha do nick anterior no texto colado e confira a produção e a porcentagem na linha de ${item.expected}.`
+      : `No requerimento, o nick para esta semana é ${item.expected}; no ranking está ${item.ranking}. Corrija o nickname no texto colado para ${item.expected} antes de gerar a consulta.`;
+  }
+
   function transferSignature(role, raw, transfers) {
     return JSON.stringify([role, historyPeriod()?.key, raw, transfers.map(event => [event.id,event.post,event.nickAntigo,event.nickNovo])]);
   }
@@ -377,8 +423,13 @@
     const view = $(`view-${role}`), note = view.querySelector('.nickname-transfer-note');
     const rows = parseRoleRows(role, view.querySelector('.role-input').value);
     const transfers = transfersForRows(rows);
-    note.hidden = transfers.length === 0;
-    if (transfers.length) note.innerHTML = `<i class="ti ti-arrows-exchange"></i><span><strong>Troca de nickname encontrada</strong><small>${transfers.map(event => `${esc(event.nickAntigo)} → ${esc(event.nickNovo)}`).join(' · ')}. Confira o requerimento antes de gerar a consulta.</small></span>`;
+    const differences = nicknameDivergences(rows,role);
+    note.hidden = transfers.length === 0 && differences.length === 0;
+    if (differences.length) {
+      const item = differences[0], post = String(item.event.post || '').replace(/\D/g,'');
+      const source = post ? `/viewtopic?p=${post}#p${post}` : `/t${CONFIG.requirementsTopicId}-`;
+      note.innerHTML = `<i class="ti ti-alert-triangle"></i><span><strong>Divergência de nickname</strong><small>${esc(nicknameDivergenceMessage(item))}</small><a href="${source}" target="_blank" rel="noopener">Ver requerimento <i class="ti ti-external-link"></i></a></span>`;
+    } else if (transfers.length) note.innerHTML = `<i class="ti ti-arrows-exchange"></i><span><strong>Troca de nickname encontrada</strong><small>${transfers.map(event => `${esc(event.nickAntigo)} → ${esc(event.nickNovo)}`).join(' · ')}. Confira o requerimento antes de gerar a consulta.</small></span>`;
   }
 
   function openTransferReview(role, raw, transfers, signature) {
@@ -735,6 +786,13 @@
     if (!sourcesReady()) { if (!options.quiet) { toast('Aguarde a leitura dos requerimentos e da NexusList em Configurações.', 'warning'); navigate('configuracoes'); } return; }
     if (!clean(raw)) { if (!options.quiet) toast(`Cole os dados de ${ROLE_CONFIG[role].label}.`, 'warning'); return; }
     const submitted = parseRoleRows(role,raw), transfers = transfersForRows(submitted);
+    const differences = nicknameDivergences(submitted,role);
+    if (differences.length) {
+      state.results[role] = []; renderRole(role); rebuildWarnings(); updateSummaries();
+      updateNicknameNotice(role);
+      if (!options.quiet) toast(nicknameDivergenceMessage(differences[0]) + (differences.length > 1 ? ' Há outras divergências no texto colado.' : ''), 'warning');
+      return;
+    }
     const signature = transferSignature(role,raw,transfers);
     if (transfers.length && state.confirmedTransfers.get(role) !== signature) {
       state.results[role] = []; renderRole(role); rebuildWarnings(); updateSummaries();
