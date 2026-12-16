@@ -518,16 +518,14 @@ button {
 }
 
 .fc-requirements-state[data-state="error"],
-.fc-requirements-state[data-state="warn"],
-.fc-requirements-state[data-state="partial"] {
+.fc-requirements-state[data-state="warn"] {
   border-color: var(--fc-amber-border);
   background: var(--fc-amber-soft);
   color: var(--fc-amber);
 }
 
 .fc-requirements-state[data-state="error"]::before,
-.fc-requirements-state[data-state="warn"]::before,
-.fc-requirements-state[data-state="partial"]::before {
+.fc-requirements-state[data-state="warn"]::before {
   background: var(--fc-amber);
 }
 
@@ -1455,19 +1453,4 @@ div[id^="acoes-"] .btn {
   .tab-btn {
     flex-shrink: 0;
   }
-}
-
-.fc-license-source {
-  margin: 0 0 16px;
-  padding: 12px 15px;
-  border: 1px solid var(--fc-amber-border);
-  border-radius: 13px;
-  background: var(--fc-amber-soft);
-  color: var(--fc-text-secondary);
-  font-size: .82rem;
-}
-.fc-license-source a { color: var(--fc-brand-bright); text-decoration: underline; }
-:is(.fc-main, .fc-topbar) :is(button, a, input, textarea, select):focus-visible {
-  outline: 2px solid var(--fc-brand-bright) !important;
-  outline-offset: 3px !important;
 }
