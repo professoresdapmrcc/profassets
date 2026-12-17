@@ -1690,11 +1690,14 @@ const PesquisaForum = (function (N, D) {
   }
 
   // Primeira página que tem mensagens a partir do dia alvo (busca binária pelas datas).
-  async function primeiraPaginaDesde(T, alvo) {
+  async function primeiraPaginaDesde(T, alvo, progresso) {
     let lo = 0, hi = T.offsets.length - 1, resp = hi;
+    let consultadas = 0;
     while (lo <= hi) {
       const meio = (lo + hi) >> 1;
       const pg = await pagina(T, T.offsets[meio]);
+      consultadas++;
+      if (progresso) progresso({ fase: 'busca', consultadas, total: T.offsets.length });
       if (pg.ultimo == null) { resp = Math.min(resp, meio); hi = meio - 1; continue; }
       if (pg.ultimo >= alvo) { resp = meio; hi = meio - 1; } else lo = meio + 1;
     }
@@ -1705,7 +1708,7 @@ const PesquisaForum = (function (N, D) {
   async function mensagensEntre(tid, de, ate, progresso) {
     const T = await abrirTopico(tid);
     const total = T.offsets.length;
-    const i0 = await primeiraPaginaDesde(T, de);
+    const i0 = await primeiraPaginaDesde(T, de, progresso);
     const lidas = [];
     let i = i0;
     const lote = 4;
@@ -1714,7 +1717,7 @@ const PesquisaForum = (function (N, D) {
       const pgs = await limitar(offs, lote, off => pagina(T, off));
       let passou = false;
       pgs.forEach(pg => { lidas.push(pg); if (pg.primeiro != null && pg.primeiro > ate) passou = true; });
-      if (progresso) progresso({ lidas: lidas.length, inicio: i0, total, pagina: i + offs.length });
+      if (progresso) progresso({ fase: 'leitura', lidas: lidas.length, inicio: i0, total, pagina: i + offs.length });
       if (passou) break;
       i += lote;
     }

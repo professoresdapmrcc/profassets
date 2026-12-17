@@ -894,7 +894,9 @@ function atualizarEstadoDasFontes() {
     });
 
     const progresso = document.getElementById('progresso-fontes');
-    if (progresso) progresso.textContent = `${fontesValidas}/4 fontes prontas`;
+    if (progresso) progresso.textContent = fontesValidas === 4
+        ? '4/4 listas prontas · pode gerar a fiscalização'
+        : `${fontesValidas}/4 listas prontas${!document.getElementById('lista-gratificacoes')?.value.trim() ? ' · falta colar a listagem do System' : ''}`;
 }
 
 ['lista-gratificacoes', 'lista-forum-professores', 'lista-forum-coordenadores', 'lista-forum-graduadores']

@@ -1033,7 +1033,15 @@
 
 <dialog id="fc-send-status" class="fc-send-dialog"><header><h2>Andamento do envio</h2><button type="button" id="fc-close-status" aria-label="Fechar">×</button></header><div id="fc-history-list"></div></dialog>`);
   const readiness = document.getElementById('progresso-fontes');
-  readiness.insertAdjacentHTML('afterend', '<p id="fc-requirements-state" class="fc-requirements-state" role="status" data-state="loading">Preparando leitura dos requerimentos…</p>');
+  readiness.insertAdjacentHTML('afterend', `<section class="fc-requirements-card" aria-labelledby="fc-requirements-heading">
+    <div class="fc-requirements-copy"><span class="fc-requirements-kicker">Fonte de conferência</span><h2 id="fc-requirements-heading">Requerimentos</h2><p id="fc-requirements-state" role="status" data-state="loading">Preparando leitura do tópico…</p></div>
+    <button id="fc-open-requirements" type="button" class="fc-requirements-open" disabled>Ver registros <span id="fc-requirements-count">0</span></button>
+  </section><p class="fc-system-help">As três listas dos subfóruns são automáticas. Para completar a quarta fonte, abra Gratificações no System, copie a listagem e cole no campo abaixo.</p>`);
+  document.body.insertAdjacentHTML('beforeend', `<dialog id="fc-requirements-dialog" class="fc-requirements-dialog" aria-labelledby="fc-requirements-dialog-title">
+    <div class="fc-requirements-dialog-inner"><header><div><span class="fc-requirements-kicker">Tópico da Companhia</span><h2 id="fc-requirements-dialog-title">Requerimentos lidos</h2><p id="fc-requirements-range"></p></div><button id="fc-close-requirements" type="button" aria-label="Fechar">×</button></header>
+    <div class="fc-requirements-controls"><label>Buscar membro<input id="fc-requirements-search" type="search" placeholder="Digite o nickname"></label><label>Tipo<select id="fc-requirements-type"><option value="">Todos os tipos</option></select></label><button id="fc-download-requirements" type="button" disabled>Baixar CSV</button></div>
+    <p id="fc-requirements-results" class="fc-requirements-results"></p><div id="fc-requirements-list" class="fc-requirements-list"></div></div>
+  </dialog>`);
 
   document.getElementById('tab-graduacao').insertAdjacentHTML('afterend', `
     <button onclick="alternarTab('licencas')" id="tab-licencas" type="button" role="tab" aria-selected="false" aria-controls="content-licencas" class="tab-btn px-6 py-3.5 rounded-2xl text-xs font-black flex items-center gap-2.5 transition-colors">

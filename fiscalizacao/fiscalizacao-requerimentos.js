@@ -3,6 +3,7 @@
   const TOPICO = 32243;
   let promise;
   let data;
+  const $ = id => typeof document === 'undefined' ? null : document.getElementById(id);
 
   function status(text, phase) {
     const element = document.getElementById('fc-requirements-state');
@@ -11,6 +12,69 @@
     element.dataset.state = phase;
   }
 
+  function visibleEvents() {
+    if (!data) return [];
+    const query = $('fc-requirements-search')?.value.trim().toLocaleLowerCase('pt-BR') || '';
+    const type = $('fc-requirements-type')?.value || '';
+    return data.events.filter(event => (!type || event.tipo === type) && (!query || [event.nick, event.nickAntigo, event.nickNovo].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(query))));
+  }
+
+  function render() {
+    const list = $('fc-requirements-list');
+    if (!list) return;
+    const events = visibleEvents();
+    $('fc-requirements-results').textContent = `${events.length} registro${events.length === 1 ? '' : 's'} exibido${events.length === 1 ? '' : 's'}`;
+    list.replaceChildren();
+    if (!events.length) { const empty = document.createElement('p'); empty.className = 'fc-requirements-empty'; empty.textContent = data ? 'Nenhum requerimento corresponde aos filtros.' : 'A leitura ainda não terminou.'; list.append(empty); return; }
+    for (const event of events) {
+      const row = document.createElement('a');
+      row.className = 'fc-requirements-row';
+      row.href = event.url || `https://www.policiarcc.com/t${TOPICO}-`;
+      row.target = '_blank'; row.rel = 'noopener noreferrer';
+      const name = document.createElement('strong'); name.textContent = event.nick;
+      const details = document.createElement('span'); details.textContent = `${data.nucleo.NOME_TIPO[event.tipo] || event.tipo} · ${data.nucleo.fmtDia(event.dia)}`;
+      const arrow = document.createElement('span'); arrow.setAttribute('aria-hidden', 'true'); arrow.textContent = '↗';
+      row.append(name, details, arrow); list.append(row);
+    }
+  }
+
+  function publish() {
+    const open = $('fc-open-requirements');
+    if (open) { open.innerHTML = 'Ver registros <span id="fc-requirements-count"></span>'; open.disabled = false; }
+    const count = $('fc-requirements-count');
+    if (count) count.textContent = String(data.events.length);
+    const download = $('fc-download-requirements');
+    if (download) download.disabled = !data.events.length;
+    const range = $('fc-requirements-range');
+    if (range) range.textContent = `Período consultado: ${data.range}. ${data.scanned} mensagens examinadas.${data.partial ? ` Dados disponíveis desde ${data.firstAvailable || 'data incerta'}; confira os anteriores manualmente.` : ''}`;
+    const select = $('fc-requirements-type');
+    if (select) {
+      select.replaceChildren(new Option('Todos os tipos', ''));
+      for (const type of [...new Set(data.events.map(event => event.tipo))].sort()) select.add(new Option(data.nucleo.NOME_TIPO[type] || type, type));
+    }
+    render();
+  }
+
+  function downloadCsv() {
+    if (!data) return;
+    const escape = value => {
+      const text = String(value ?? '');
+      return `"${(/^[\s]*[=+\-@]/.test(text) ? "'" : '') + text.replaceAll('"', '""')}"`;
+    };
+    const rows = [['Data', 'Tipo', 'Nickname', 'Cargo', 'Link'], ...visibleEvents().map(event => [data.nucleo.fmtDia(event.dia), data.nucleo.NOME_TIPO[event.tipo] || event.tipo, event.nick, event.cargo || event.cargoNovo || '', event.url || ''])];
+    const blob = new Blob(['\ufeff' + rows.map(row => row.map(escape).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href = url; link.download = 'requerimentos-fiscalizacao.csv'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  $('fc-open-requirements')?.addEventListener('click', () => { if (!data) { ler().catch(() => {}); return; } render(); $('fc-requirements-dialog').showModal(); });
+  $('fc-close-requirements')?.addEventListener('click', () => $('fc-requirements-dialog').close());
+  $('fc-requirements-dialog')?.addEventListener('click', event => { if (event.target === $('fc-requirements-dialog')) event.target.close(); });
+  $('fc-requirements-search')?.addEventListener('input', render);
+  $('fc-requirements-type')?.addEventListener('change', render);
+  $('fc-download-requirements')?.addEventListener('click', downloadCsv);
+
   function localDay(nucleo, date) {
     return nucleo.dia(date.getFullYear(), date.getMonth(), date.getDate());
   }
@@ -18,7 +82,7 @@
   async function ler() {
     if (data) return data;
     if (promise) return promise;
-    status('Lendo requerimentos do mês atual e dos dois anteriores…', 'loading');
+    status('Abrindo o tópico e localizando os meses recentes…', 'loading');
     promise = (async () => {
       const source = root.ContabilidadeRequerimentos;
       if (!source) throw new Error('Leitor de requerimentos indisponível.');
@@ -27,7 +91,11 @@
       const start = localDay(source.nucleo, first);
       const end = localDay(source.nucleo, today);
       source.forum.esquecer();
-      const result = await source.forum.mensagensEntre(TOPICO, start, end);
+      const result = await source.forum.mensagensEntre(TOPICO, start, end, progress => {
+        status(progress.fase === 'busca'
+          ? `Localizando o período no tópico: ${progress.consultadas} página${progress.consultadas === 1 ? '' : 's'} consultada${progress.consultadas === 1 ? '' : 's'}…`
+          : `Lendo páginas do tópico: ${progress.lidas} página${progress.lidas === 1 ? '' : 's'} carregada${progress.lidas === 1 ? '' : 's'}…`, 'loading');
+      });
       if (!result.mensagens.length) throw new Error('Nenhuma mensagem foi lida do tópico 32243.');
       const events = result.mensagens.flatMap(message => source.nucleo.eventosDaMensagem(message));
       source.nucleo.marcarCancelamentos(events);
@@ -36,14 +104,18 @@
         nucleo: source.nucleo,
         events: events.filter(e => e.chave && e.dia != null && e.dia <= end && !e.cancelado && !e.riscado && e.situacao !== 'repetido'),
         scanned: result.mensagens.length,
+        range: `${source.nucleo.fmtDia(start)} a ${source.nucleo.fmtDia(end)}`,
         partial: result.inicioTopico == null || result.inicioTopico > start || result.semData > 0,
         firstAvailable: result.inicioTopico == null ? '' : source.nucleo.fmtDia(result.inicioTopico)
       };
-      status(`${data.scanned} mensagens lidas${data.partial ? ` · dados desde ${data.firstAvailable || 'data incerta'}; confira os anteriores` : ''}.`, data.partial ? 'partial' : 'ready');
+      publish();
+      status(`${data.scanned} mensage${data.scanned === 1 ? 'm examinada' : 'ns examinadas'} · ${data.events.length} requerimento${data.events.length === 1 ? '' : 's'} encontrado${data.events.length === 1 ? '' : 's'}${data.partial ? ` · dados desde ${data.firstAvailable || 'data incerta'}` : ''}.`, data.partial ? 'partial' : 'ready');
       return data;
     })().catch(error => {
       promise = null;
       status('Falha na leitura dos requerimentos: ' + error.message, 'error');
+      const open = $('fc-open-requirements');
+      if (open) { open.disabled = false; open.textContent = 'Tentar novamente'; }
       throw error;
     });
     return promise;
