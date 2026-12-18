@@ -277,7 +277,7 @@
                 </section>
             </div>
 
-            <div id="content-offline" class="tab-content hidden">
+            <div id="content-offline" class="tab-content fc-offline-panel hidden">
                 <section class="bg-white dark:bg-[#0f172a] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
                     <div class="bg-purple-50 dark:bg-purple-950/20 px-6 py-4 border-b border-purple-100 dark:border-purple-900/30 flex items-center justify-between">
                         <div class="flex items-center gap-3">
@@ -294,13 +294,9 @@
                     </div>
 
                     <div class="p-6">
-                        <div class="bg-purple-50 dark:bg-purple-900/10 border border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-200 p-4 rounded-xl mb-6 flex gap-3 text-sm">
+                        <div class="fc-offline-note bg-purple-50 dark:bg-purple-900/10 border border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-200 p-4 rounded-xl mb-6 flex gap-3 text-sm">
                             <i class="fa-solid fa-triangle-exclamation mt-1"></i>
-                            <p><strong>Cuidado com erros da API:</strong> O Habbo pode demorar para atualizar o "Último
-                                Acesso". Sempre <strong>visite o perfil do membro</strong> no jogo para ter certeza.
-                                Além disso, pesquise nos <strong>Requerimentos</strong> se ele não postou nada
-                                recentemente ou se está de <strong>Licença</strong>, para evitar punir alguém
-                                injustamente.</p>
+                            <p><strong>Confira antes de agir.</strong> O último acesso do Habbo pode demorar para atualizar. Verifique o perfil e os requerimentos recentes do membro.</p>
                         </div>
 
                         <ul id="lista-offline" class="grid grid-cols-1 gap-4"></ul>
