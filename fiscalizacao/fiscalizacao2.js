@@ -711,11 +711,11 @@
                 <div class="w-16 h-16 bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl shadow-lg shadow-green-500/20">
                     <i class="fa-solid fa-check"></i>
                 </div>
-                <h3 class="text-xl font-bold text-slate-800 dark:text-white mb-2">Sucesso!</h3>
-                <p class="text-slate-500 dark:text-slate-400 text-sm mb-6">A ação foi postada corretamente.</p>
+                <h3 id="confirmacao-titulo" class="text-xl font-bold text-slate-800 dark:text-white mb-2">Sucesso!</h3>
+                <p id="confirmacao-mensagem" class="text-slate-500 dark:text-slate-400 text-sm mb-6">A ação foi postada corretamente.</p>
                 <div class="flex flex-col gap-2">
                     <button onclick="confirmarERedirecionar()" class="btn bg-blue-600 hover:bg-blue-700 text-white w-full py-3 rounded-xl font-bold shadow-lg shadow-blue-500/20">
-                        <i class="fa-solid fa-external-link-alt mr-2"></i> Ver Tópico
+                        <i class="fa-solid fa-external-link-alt mr-2"></i> <span id="confirmacao-link-texto">Ver tópico</span>
                     </button>
                     <button onclick="fecharModalConfirmacao()" class="btn bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 w-full py-3 rounded-xl font-bold">
                         Fechar
@@ -1037,7 +1037,16 @@
     
 
 
-<dialog id="fc-send-status" class="fc-send-dialog"><header><h2>Andamento do envio</h2><button type="button" id="fc-close-status" aria-label="Fechar">×</button></header><div id="fc-history-list"></div></dialog>`);
+<dialog id="fc-send-status" class="fc-send-dialog"><header><h2>Andamento do envio</h2><button type="button" id="fc-close-status" aria-label="Fechar">×</button></header><div id="fc-history-list"></div></dialog>
+<dialog id="fc-action-feedback" class="fc-action-feedback" aria-labelledby="fc-action-feedback-title">
+  <div class="fc-action-feedback-inner">
+    <div class="fc-action-feedback-icon"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></div>
+    <h2 id="fc-action-feedback-title"></h2>
+    <p id="fc-action-feedback-message"></p>
+    <div id="fc-action-feedback-actions" class="fc-action-feedback-actions"></div>
+    <button id="fc-action-feedback-close" type="button" class="fc-action-feedback-close">Fechar</button>
+  </div>
+</dialog>`);
   const readiness = document.getElementById('progresso-fontes');
   readiness.insertAdjacentHTML('afterend', `<section class="fc-requirements-card" aria-labelledby="fc-requirements-heading">
     <div class="fc-requirements-copy"><span class="fc-requirements-kicker">Fonte de conferência</span><h2 id="fc-requirements-heading">Requerimentos</h2><p id="fc-requirements-state" role="status" data-state="loading">Preparando leitura do tópico…</p></div>

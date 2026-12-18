@@ -9,6 +9,24 @@
   let flow;
   const loaded = new Set();
   const notify = text => { $('fc-access').hidden = false; $('fc-access').textContent = text; };
+  const feedback = $('fc-action-feedback');
+  $('fc-action-feedback-close').onclick = () => feedback.close();
+  function showFeedback(title, message, actions = []) {
+    $('fc-action-feedback-title').textContent = title;
+    $('fc-action-feedback-message').textContent = message;
+    const container = $('fc-action-feedback-actions');
+    container.replaceChildren();
+    for (const { label, href, action, primary } of actions) {
+      const button = href ? document.createElement('a') : document.createElement('button');
+      button.className = 'fc-action-feedback-button' + (primary ? ' is-primary' : '');
+      button.textContent = label;
+      if (href) { button.href = href; button.target = '_blank'; button.rel = 'noopener noreferrer'; }
+      else { button.type = 'button'; button.onclick = action; }
+      container.append(button);
+    }
+    if (feedback.open) feedback.close();
+    feedback.showModal();
+  }
   function view(name) {
     if(name==='results')$('fc-results').scrollIntoView({block:'start',behavior:'smooth'});
   }
@@ -158,6 +176,13 @@
           await flow.enviar({codigo,topic:Number(topic),autor:current.usuario.nick,operacoes,informacoesCarta});
           motor.complete(ids);markMP(ids);motor.salvarEstadoAtual();btn.textContent='Envio concluído';
           notify('Requerimento, NEXUS e cartas concluídos. Registro da planilha encaminhado pelo fluxo existente.');
+          const enviouCarta = operacoes.some(a => ['rebaixamento', 'expulsao'].includes(a.tipo));
+          showFeedback('Envio concluído', enviouCarta
+            ? 'O requerimento foi publicado, o NEXUS foi atualizado e a MP foi enviada. Confira a carta na caixa de saída do fórum.'
+            : 'O requerimento foi publicado e o NEXUS foi atualizado. Confira a postagem no fórum.', [
+              {label:'Conferir requerimento',href:forumOrigin+'/t'+Number(topic)+'-?view=newest'},
+              ...(enviouCarta ? [{label:'Conferir MP enviada',href:forumOrigin+'/privmsg?folder=outbox',primary:true}] : []),
+            ]);
         }catch(error){notify(error.message);renderHistory();$('fc-send-status').showModal();btn.textContent='Consultar andamento';}
         finally{btn.disabled=false;}
       });
@@ -170,26 +195,38 @@
         }
       }
     };
-    function openCofre(btn,nick,tipo,cargo,periodo) {
+    function openCofre(btn,nick,tipo,cargo,periodo,chkId) {
       try {
         const hoje=new Date().toLocaleDateString('pt-BR');
         const url=window.FluxoFiscalizacao.cofre({nick,tipo,cargo,responsavel:session.usuario.nick,periodo:periodo||`${hoje} a ${hoje}`});
         window.open(url,'_blank','noopener,noreferrer');
-        notify('Formulário do cofre aberto. Confira e conclua lá; nenhuma medalha foi marcada como postada.');
+        showFeedback('Finalize a medalha na AF', 'O formulário foi preparado com os dados preenchidos. Confira as informações e clique em Postar na página da AF. Depois confirme aqui para marcar a medalha como postada.', [
+          {label:'Abrir formulário da AF',href:url},
+          {label:'Já cliquei em Postar na AF',primary:true,action:()=>{
+            if(chkId) motor.complete(chkId);
+            if(btn) { btn.textContent='Medalha postada'; btn.disabled=true; }
+            feedback.close();
+            showFeedback('Medalha marcada como postada', 'Sua confirmação foi registrada nesta ferramenta. Confira a publicação na página da AF.', [{label:'Abrir página da AF',href:'https://www.policiarcc.com/h17-postagem-de-medalhas-af'}]);
+          }},
+        ]);
       }catch(error){notify(error.message);}
     }
-    window.postarMedalha=(btn,nick,tipo,_motivo,cargo,_chkId,periodo)=>openCofre(btn,nick,tipo,cargo,periodo);
+    window.postarMedalha=(btn,nick,tipo,_motivo,cargo,chkId,periodo)=>openCofre(btn,nick,tipo,cargo,periodo,chkId);
     window.postarCofreConflito=(btn,idx)=>{
       const dados=typeof obterDadosCardConflito==='function'?obterDadosCardConflito(idx):null;
       if(!dados){notify('Abra o cofre pelo cartão do membro, após conferir nick e cargo.');return;}
-      openCofre(btn,dados.nick,'expulsao',dados.cargo);
+      openCofre(btn,dados.nick,'expulsao',dados.cargo,undefined,'chk-medal-conflito-'+idx);
     };
     const oldMP=window.abrirModalMP;
     window.abrirModalMP=(nick,tipo,...args)=>{
       if(tipo==='aviso-perfil')return oldMP(nick,tipo,...args);
-      notify('A carta de '+(tipo==='expulsao'?'expulsão':'rebaixamento')+' é enviada junto do requerimento, depois da atualização do NEXUS.');
+      const jaEnviada = Boolean($(args[1])?.checked);
+      showFeedback(jaEnviada?'MP enviada':'Envio da MP', jaEnviada
+        ? 'A MP foi enviada junto com o requerimento. Você pode conferi-la na caixa de saída do fórum.'
+        : 'A MP é enviada junto com o requerimento, depois da atualização do NEXUS. Use o botão Postar Requerimento neste quadro e acompanhe o resultado.',
+        jaEnviada ? [{label:'Conferir MP enviada',href:forumOrigin+'/privmsg?folder=outbox',primary:true}] : []);
     };
-    window.iniciarMPLote=()=>notify('As cartas são enviadas junto com os requerimentos. Use Postar Requerimentos.');
+    window.iniciarMPLote=()=>showFeedback('Envio das MPs', 'As cartas do lote são enviadas junto com os requerimentos, depois da atualização do NEXUS. Use Postar Requerimentos neste quadro.');
     const oldVerifier=window.abrirModalVerificador;
     window.abrirModalVerificador=()=>{oldVerifier();const field=$('input-verificador-nick');field.value=session.usuario.nick;field.readOnly=true;};
     const oldConfirm=window.confirmarVerificador;

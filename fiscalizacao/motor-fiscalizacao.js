@@ -3331,6 +3331,12 @@ function fecharModal() {
 
 function exibirModalConfirmacao(topicoId) {
     topicoRedirecionamento = topicoId;
+    const ehMP = topicoId === 'mp';
+    document.getElementById('confirmacao-titulo').textContent = ehMP ? 'MP enviada' : 'Postagem concluída';
+    document.getElementById('confirmacao-mensagem').textContent = ehMP
+        ? 'O fórum confirmou o envio da mensagem. Confira a carta na caixa de saída.'
+        : 'O fórum confirmou a postagem. Confira o conteúdo no tópico.';
+    document.getElementById('confirmacao-link-texto').textContent = ehMP ? 'Conferir MP enviada' : 'Ver tópico';
     modalConfirmacao.classList.remove('hidden');
 }
 
