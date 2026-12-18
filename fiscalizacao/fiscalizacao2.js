@@ -1055,27 +1055,6 @@
     <p id="fc-requirements-results" class="fc-requirements-results"></p><div id="fc-requirements-list" class="fc-requirements-list"></div></div>
   </dialog>`);
 
-  document.getElementById('tab-graduacao').insertAdjacentHTML('afterend', `
-    <button onclick="alternarTab('licencas')" id="tab-licencas" type="button" role="tab" aria-selected="false" aria-controls="content-licencas" class="tab-btn px-6 py-3.5 rounded-2xl text-xs font-black flex items-center gap-2.5 transition-colors">
-      <i class="fa-solid fa-calendar-xmark text-base"></i> Licenças vencidas
-      <span id="badge-count-licencas" class="bg-purple-500 text-white text-[10px] px-2 py-0.5 rounded-lg font-mono">0</span>
-    </button>`);
-  document.getElementById('content-graduacao').insertAdjacentHTML('afterend', `
-    <div id="content-licencas" class="tab-content hidden">
-      <section class="bg-white dark:bg-[#0f172a] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
-        <div class="bg-purple-50 dark:bg-purple-950/20 px-6 py-4 border-b border-purple-100 dark:border-purple-900/30 flex items-center justify-between gap-3">
-          <h3 class="text-lg font-bold text-purple-700 dark:text-purple-400"><i class="fa-solid fa-calendar-xmark mr-2"></i>Licença encerrada sem retorno</h3>
-          <span id="contador-licencas" class="bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-300 px-3 py-1 rounded-full text-xs font-bold">0 encontrados</span>
-        </div>
-        <div class="p-6">
-          <p class="fc-license-note">A medida fica disponível cinco dias após o fim da licença, se nenhum retorno foi registrado. Confira o requerimento e o cargo antes do envio.</p>
-          <ul id="lista-licencas" class="grid grid-cols-1 gap-4"></ul>
-          <div id="acoes-licencas" class="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800 hidden justify-end">
-            <button type="button" onclick="abrirModal('req-licencas')" class="btn bg-purple-600 hover:bg-purple-700 text-white px-6 py-3 rounded-xl font-semibold">Revisar punições por licença</button>
-          </div>
-        </div>
-      </section>
-    </div>`);
   const reviewTab = document.getElementById('tab-erros');
   for (const node of reviewTab.childNodes) if (node.nodeType === Node.TEXT_NODE && node.textContent.includes('Erros')) node.textContent = node.textContent.replace('Erros', 'Revisão');
 })();

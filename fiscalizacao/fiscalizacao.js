@@ -129,17 +129,6 @@
       container.append(card);
     }
   }
-  async function conferirLicencasAntesDoEnvio(operacoes) {
-    const licencas=operacoes.filter(a=>/cinco dias do fim da licen[cç]a/i.test(a.campos.Motivo||''));
-    if(!licencas.length)return;
-    const source=await window.FiscalRequerimentos.atualizar();
-    const oficiais=licencas.flatMap(a=>a.nicks.map(nick=>({nick,cargo:a.campos.Cargo||a.campos['Cargo atual']||''})));
-    const system=window.extrairNicksDaListagemMembros($('lista-gratificacoes').value);
-    const result=window.FiscalRequerimentos.conciliar(source,{oficiais,system,inativos:[],graduacao:[],offline:[],perfisIrregulares:[]});
-    const liberados=new Set(result.expired.map(m=>m.nick.toLocaleLowerCase('pt-BR')));
-    const pendentes=oficiais.filter(m=>!liberados.has(m.nick.toLocaleLowerCase('pt-BR')));
-    if(pendentes.length)throw new Error('A situação de '+pendentes.map(m=>m.nick).join(', ')+' mudou ou não pôde ser confirmada. Refaça a fiscalização antes de enviar.');
-  }
   function setupActions() {
     const motor=window.FiscalMotor;
     flow = window.FluxoFiscalizacao.criar({ storage: localStorage,
@@ -165,7 +154,6 @@
         window.fecharModalRevisaoBBCode();btn.disabled=true;
         try {
           const current=await conferido();
-          await conferirLicencasAntesDoEnvio(operacoes);
           notify('Enviando requerimento. Depois serão atualizados NEXUS, cartas e o registro da planilha.');
           await flow.enviar({codigo,topic:Number(topic),autor:current.usuario.nick,operacoes,informacoesCarta});
           motor.complete(ids);markMP(ids);motor.salvarEstadoAtual();btn.textContent='Envio concluído';

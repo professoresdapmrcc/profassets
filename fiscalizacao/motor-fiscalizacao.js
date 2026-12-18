@@ -766,7 +766,6 @@ let membrosInativos = [];
 let membrosOffline = [];
 let membrosPerfilIrregular = [];
 let graduacoesPendentes = [];
-let licencasVencidas = [];
 let membrosRemoverForum = [];
 let topicoRedirecionamento = '';
 let checkboxMPAtual = '';
@@ -1213,6 +1212,9 @@ async function iniciarVerificacao(modo) {
         membrosParaVerificar.forEach(m => {
             const ativa = window.FiscalRequerimentos.licencaAtiva(requerimentos, m.nick);
             if (ativa !== null) m.estaLicenciado = ativa;
+            m.fimLicencaDia = window.FiscalRequerimentos.fimUltimaLicenca(requerimentos, m.nick);
+            const oficial = mapaMembrosOficiais.get(normalizarNick(m.nick));
+            if (oficial && ativa !== null) oficial.estaLicenciado = ativa;
         });
         const resultadoOffline = await verificarAtividadeHabbo(
             membrosParaVerificar,
@@ -1226,11 +1228,6 @@ async function iniciarVerificacao(modo) {
             oficiais: [...mapaMembrosOficiais.values()], system: nicksSystem,
             inativos: inativosFinal, graduacao: graduacaoFinal,
             offline, perfisIrregulares
-        });
-        const licencasConferidas = conferencia.expired.filter(m => {
-            if (obterAcao(m.cargo).tipo === m.tipo) return true;
-            conferencia.reviews.push({ nick: m.nick, cargo: m.cargo, motivo: 'Confira o cargo antes da medida por licença vencida.', url: m.requerimento });
-            return false;
         });
         const errosVerificacao = [...resultadoOffline.erros, ...conferencia.reviews];
         const aliases = conferencia.aliases;
@@ -1256,10 +1253,9 @@ async function iniciarVerificacao(modo) {
         enriquecerComDadosHabbo(conferencia.graduacao);
         enriquecerComDadosHabbo(conferencia.offline);
         enriquecerComDadosHabbo(conferencia.perfisIrregulares);
-        enriquecerComDadosHabbo(licencasConferidas);
 
         alternarCarregamento(false);
-        exibirResultados(conferencia.inativos, conferencia.offline, conferencia.perfisIrregulares, conferencia.graduacao, removerDoForumConferido, retirarDosGrupos, errosVerificacao, licencasConferidas);
+        exibirResultados(conferencia.inativos, conferencia.offline, conferencia.perfisIrregulares, conferencia.graduacao, removerDoForumConferido, retirarDosGrupos, errosVerificacao);
 
         registrarVerificacaoNaPlanilha(conferencia.inativos, conferencia.graduacao, conferencia.offline, conferencia.perfisIrregulares, removerDoForumConferido, retirarDosGrupos, textoSystem, errosVerificacao);
 
@@ -1598,7 +1594,7 @@ async function verificarAtividadeHabbo(membros, prioridadeDireto = false, setsHa
 
                 if (dados.lastAccessTime) {
                     limparAvisoPerfilIrregular(m.nick);
-                    const diasDiferenca = Math.floor((new Date() - new Date(dados.lastAccessTime)) / (1000 * 60 * 60 * 24));
+                    const diasDiferenca = window.FiscalRequerimentos.diasOfflineAposLicenca(dados.lastAccessTime, m.fimLicencaDia);
                     if (diasDiferenca >= 5) {
                         const nickLower = m.nick.toLowerCase();
                         const noProfessores = setsHabbo ? setsHabbo.prof.has(nickLower) : false;
@@ -1608,6 +1604,7 @@ async function verificarAtividadeHabbo(membros, prioridadeDireto = false, setsHa
                         return {
                             tipo: 'offline',
                             nick: m.nick, cargo: m.cargo, dias: diasDiferenca,
+                            fimLicencaDia: m.fimLicencaDia,
                             estaNoForum: m.estaNoForum, subforunsDoMembro: m.subforunsDoMembro,
                             noGrupo, noProfessores, noGraduadores,
                             ultimoAcesso: dados.lastAccessTime
@@ -1950,18 +1947,16 @@ function urlRequerimentoSeguro(valor) {
     } catch (_) { return ''; }
 }
 
-function exibirResultados(inativos, offline, perfisIrregulares, graduacao, removerForum = [], retirarDosGrupos = { retirar: [], imunes: [], subgrupos: [], outros: [] }, errosVerificacao = [], licencas = []) {
+function exibirResultados(inativos, offline, perfisIrregulares, graduacao, removerForum = [], retirarDosGrupos = { retirar: [], imunes: [], subgrupos: [], outros: [] }, errosVerificacao = []) {
     retirarDosGrupos.outros = retirarDosGrupos.outros || [];
     membrosInativos = inativos;
     membrosOffline = offline;
     membrosPerfilIrregular = perfisIrregulares;
     graduacoesPendentes = graduacao;
-    licencasVencidas = licencas;
     membrosRemoverForum = removerForum;
 
     atualizarContagemPendenteAba('inativos', inativos.length);
     atualizarContagemPendenteAba('graduacao', graduacao.length);
-    atualizarContagemPendenteAba('licencas', licencas.length);
     atualizarContagemPendenteAba('offline', offline.length);
     atualizarContagemPendenteAba('perfil-irregular', perfisIrregulares.filter(m => m.situacao !== 'aguardando').length);
     atualizarContagemPendenteAba('remover-forum', removerForum.length);
@@ -1979,8 +1974,6 @@ function exibirResultados(inativos, offline, perfisIrregulares, graduacao, remov
 
     const counterGraduacao = document.getElementById('contador-graduacao');
     if (counterGraduacao) counterGraduacao.innerText = graduacao.length + " encontrados";
-    const counterLicencas = document.getElementById('contador-licencas');
-    if (counterLicencas) counterLicencas.innerText = licencas.length + " encontrados";
 
     const counterRemoverForum = document.getElementById('contador-remover-forum');
     if (counterRemoverForum) counterRemoverForum.innerText = removerForum.length + " encontrados";
@@ -2012,13 +2005,11 @@ function exibirResultados(inativos, offline, perfisIrregulares, graduacao, remov
 
     renderizarLista(inativos, 'lista-inativos', 'inativos');
     renderizarLista(graduacao, 'lista-graduacao', 'graduacao');
-    renderizarLista(licencas, 'lista-licencas', 'licencas');
     renderizarLista(offline, 'lista-offline', 'offline');
     renderizarLista(perfisIrregulares, 'lista-perfil-irregular', 'perfil-irregular');
     renderizarLista(removerForum, 'lista-remover-forum', 'remover-forum');
 
     const abasCondicionais = [
-        { tipo: 'licencas', possuiResultados: licencas.length > 0 },
         { tipo: 'remover-forum', possuiResultados: removerForum.length > 0 },
         { tipo: 'retirar-grupos', possuiResultados: retirarDosGrupos.retirar.length > 0 }
     ];
@@ -2232,7 +2223,6 @@ function exibirResultados(inativos, offline, perfisIrregulares, graduacao, remov
     containerResultados.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     if (inativos.length > 0) alternarTab('inativos');
-    else if (licencas.length > 0) alternarTab('licencas');
     else if (graduacao.length > 0) alternarTab('graduacao');
     else if (offline.length > 0) alternarTab('offline');
     else if (perfisIrregulares.length > 0) alternarTab('perfil-irregular');
@@ -2278,12 +2268,12 @@ function criarCardOutraCompanhia(m, idx) {
     }).join('');
 
     return `
-    <li id="card-outros-${idx}" data-nick="${nickSeguro}" data-cargo="${cargoSeguro}" class="card-standard group rounded-2xl overflow-hidden animate-fade-in border border-amber-200 dark:border-amber-900/50" style="animation-delay: ${idx * 0.05}s">
-        <div class="flex flex-col sm:flex-row sm:items-center gap-4 p-4">
+    <li id="card-outros-${idx}" data-nick="${nickSeguro}" data-cargo="${cargoSeguro}" class="fc-conflict-card card-standard group rounded-2xl overflow-hidden animate-fade-in border border-amber-200 dark:border-amber-900/50" style="animation-delay: ${idx * 0.05}s">
+        <div class="fc-conflict-summary flex flex-col sm:flex-row sm:items-center gap-4 p-4">
             <div class="w-16 h-20 shrink-0 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 overflow-hidden flex items-center justify-center self-center sm:self-auto">
                 <img src="${urlAvatar}" alt="${m.nick}" class="w-14 h-20 object-contain drop-shadow-lg transition-transform group-hover:scale-105 duration-300">
             </div>
-            <div class="flex-grow min-w-0 text-center sm:text-left">
+            <div class="fc-conflict-info flex-grow min-w-0 text-center sm:text-left">
                 <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                     <h4 class="text-lg font-black text-slate-800 dark:text-white leading-none">${nickSeguro}</h4>
                     <span class="inline-flex items-center gap-1 rounded-md bg-red-100 dark:bg-red-950/30 px-2 py-1 text-[9px] font-black uppercase tracking-wide text-red-700 dark:text-red-300">
@@ -2294,7 +2284,7 @@ function criarCardOutraCompanhia(m, idx) {
                 <p class="mt-3 mb-1 text-[10px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Achado em:</p>
                 <div class="flex flex-wrap justify-center sm:justify-start gap-2">${badges}</div>
             </div>
-            <div class="flex flex-wrap items-center justify-center gap-2 shrink-0 self-center sm:self-auto">
+            <div class="fc-conflict-toolbar flex flex-wrap items-center justify-center gap-2 shrink-0 self-center sm:self-auto">
                 <a href="https://system.policercc.com.br/perfil/${encodeURIComponent(m.nick)}" target="_blank"
                     class="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:border-amber-400 hover:text-amber-600 transition-all">
                     Perfil no RCCSystem <i class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -2308,7 +2298,7 @@ function criarCardOutraCompanhia(m, idx) {
                 </button>
             </div>
         </div>
-        <div data-conflict-actions class="border-t border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-black/10 p-4 transition-opacity">
+        <div data-conflict-actions class="fc-conflict-actions border-t border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-black/10 p-4 transition-opacity">
             <div class="flex flex-col lg:flex-row lg:items-center gap-3">
                 <div class="shrink-0">
                     <p class="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Situação confirmada</p>
@@ -2556,10 +2546,6 @@ function criarCardMembro(m, idx, tipo) {
         badgeStatus = `<span class="bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider">${tipoGraduacao} · ${textoAtraso}</span>`;
         tipoAcao = m.tipo;
     }
-    if (tipo === 'licencas') {
-        tipoAcao = m.tipo;
-        badgeStatus = `<span class="bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300 text-[10px] px-2.5 py-1 rounded-full font-bold uppercase">${m.tipo === 'expulsao' ? 'Expulsão' : 'Rebaixamento'} · prazo encerrado em ${escaparHtmlSeguro(m.prazoRetorno)}</span>`;
-    }
     if (tipo === 'offline') {
         let tempoOffline = `${m.dias}d`;
         let acessoInfo = '';
@@ -2568,7 +2554,9 @@ function criarCardMembro(m, idx, tipo) {
             const diffMs = Date.now() - dataAcesso.getTime();
             const diffDias = Math.floor(diffMs / (1000 * 60 * 60 * 24));
             const diffHoras = Math.floor((diffMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-            tempoOffline = diffHoras > 0 ? `${diffDias}d ${diffHoras}h` : `${diffDias}d`;
+            tempoOffline = Number.isInteger(m.fimLicencaDia) && m.dias < diffDias
+                ? `${m.dias}d após a licença`
+                : diffHoras > 0 ? `${diffDias}d ${diffHoras}h` : `${diffDias}d`;
             const dia = dataAcesso.getDate().toString().padStart(2, '0');
             const mesNum = (dataAcesso.getMonth() + 1).toString().padStart(2, '0');
             const hora = dataAcesso.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -2615,7 +2603,7 @@ function criarCardMembro(m, idx, tipo) {
              </span>`;
     }
 
-    const mostrarOpcoesTirar = tipo === 'inativos' || tipo === 'offline' || tipo === 'graduacao' || tipo === 'licencas' || (tipo === 'perfil-irregular' && m.podePunir);
+    const mostrarOpcoesTirar = tipo === 'inativos' || tipo === 'offline' || tipo === 'graduacao' || (tipo === 'perfil-irregular' && m.podePunir);
     const nickArgumento = JSON.stringify(m.nick).replace(/"/g, '&quot;');
     const conteudoPerfilAguardando = tipo === 'perfil-irregular' && !m.podePunir ? `
         <p class="text-[11px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-tighter bg-slate-100 dark:bg-slate-800/50 px-2.5 py-1 rounded-full inline-block mb-4 border border-transparent dark:border-slate-800/50">${m.cargo}</p>
@@ -2812,7 +2800,6 @@ function criarCardMembro(m, idx, tipo) {
                 </div>
 
                 ${avisoAdmin}
-                ${tipo === 'licencas' ? `<p class="fc-license-source">Licença encerrada em ${escaparHtmlSeguro(m.fimLicenca)}. Nenhum retorno localizado. <a href="${escaparHtmlSeguro(m.requerimento)}" target="_blank" rel="noopener noreferrer">Abrir requerimento</a></p>` : ''}
 
                 ${contentHtml}
             </div>
@@ -2933,8 +2920,6 @@ function agruparMembros(lista, tipoModal) {
             acaoNome = dadosAcao.nome;
             motivo = tipoModal === 'req-grad'
                 ? "Não realizou a graduação no prazo"
-                : tipoModal === 'req-licencas'
-                    ? "Não retornou após o prazo de cinco dias do fim da licença"
                 : tipoModal === 'actions-perfil-irregular'
                     ? "Permanência com a visibilidade do perfil desativada após notificação"
                     : "Limite de dias offline";
@@ -2998,8 +2983,6 @@ function agruparMembrosComIdx(lista, tipoModal) {
             acaoNome = dadosAcao.nome;
             motivo = tipoModal === 'req-grad'
                 ? "Não realizou a graduação no prazo"
-                : tipoModal === 'req-licencas'
-                    ? "Não retornou após o prazo de cinco dias do fim da licença"
                 : tipoModal === 'actions-perfil-irregular'
                     ? "Permanência com a visibilidade do perfil desativada após notificação"
                     : "Limite de dias offline";
@@ -3061,9 +3044,6 @@ function abrirModal(tipo) {
     } else if (tipo === 'req-grad') {
         listaFonte = graduacoesPendentes.map((m, i) => ({ ...m, _idx: i }));
         prefixoId = 'req-graduacao';
-    } else if (tipo === 'req-licencas') {
-        listaFonte = licencasVencidas.map((m, i) => ({ ...m, _idx: i }));
-        prefixoId = 'req-licencas';
     } else if (tipo === 'actions-offline') {
         listaFonte = membrosOffline.map((m, i) => ({ ...m, _idx: i }));
         prefixoId = 'req-offline';
@@ -3076,8 +3056,6 @@ function abrirModal(tipo) {
         ? 'inativos'
         : tipo === 'req-grad'
             ? 'graduacao'
-            : tipo === 'req-licencas'
-                ? 'licencas'
             : tipo === 'actions-perfil-irregular' ? 'perfil-irregular' : 'offline';
     listaFonte = listaFonte.filter(m => {
         const card = document.getElementById(`card-${tipoCard}-${m._idx}`);
@@ -3101,15 +3079,13 @@ function abrirModal(tipo) {
     const grupos = agruparMembrosComIdx(listaFonte, tipo);
     let coletivaHTML = '';
     Object.values(grupos).forEach(g => {
-        if (g.membros.length > 1 && tipo !== 'req-licencas') {
+        if (g.membros.length > 1) {
             const nicks = g.membros.map(m => m.nick).join(' / ');
             const camposLote = { ...g.camposBase, Nickname: nicks };
             const bbcodeLote = criarBBCode(g.acaoNome, camposLote);
             const idsReq = g.indices.map(idx => `chk-${prefixoId}-${idx}`).join(',');
             const idsMedalPrefix = prefixoId === 'req-graduacao'
                 ? 'graduacao'
-                : prefixoId === 'req-licencas'
-                    ? 'licencas'
                 : prefixoId === 'req-offline'
                     ? 'offline'
                     : prefixoId === 'req-perfil-irregular' ? 'perfil-irregular' : '';
@@ -3264,24 +3240,6 @@ function abrirModal(tipo) {
 
             const motivoMedalha = m.tipo === 'expulsao' ? "Expulsão do grupo de tarefas." : "Infração cometida no grupo de tarefas.";
             conteudoHTML += gerarItem(m, acao, criarBBCode(acao, campos), m.tipo, motivoMedalha, campos["Motivo"], `chk-req-graduacao-${i}`, `chk-medal-graduacao-${i}`, tipo);
-        });
-    } else if (tipo === 'req-licencas') {
-        tituloModal.innerHTML = '<i class="fa-solid fa-calendar-xmark text-rose-500"></i> Revisar licenças sem retorno';
-        listaFonte.forEach(m => {
-            const i = m._idx;
-            const dadosAcao = obterAcao(m.cargo);
-            if (!dadosAcao.tipo || dadosAcao.tipo !== m.tipo) return;
-            const acao = dadosAcao.nome;
-            const motivo = `Não retornou após o prazo de cinco dias do fim da licença (${m.fimLicenca})`;
-            const campos = { Nickname: m.nick, Motivo: motivo, Data: hoje };
-            if (acao === 'EXPULSÃO') {
-                campos.Cargo = m.cargo;
-                campos['Permissão'] = 'Conselho da Segurança';
-            } else {
-                campos['Cargo atual'] = m.cargo;
-                campos['Novo cargo'] = dadosAcao.novoCargo;
-            }
-            conteudoHTML += gerarItem(m, acao, criarBBCode(acao, campos), dadosAcao.tipo, motivo, motivo, `chk-req-licencas-${i}`, `chk-medal-licencas-${i}`, tipo);
         });
     } else if (tipo === 'actions-offline') {
         tituloModal.innerHTML = '<i class="fa-solid fa-clock text-amber-500"></i> Postar Ações Offline';

@@ -138,6 +138,31 @@
     return intervals.some(i => today >= i.ini && today < i.fim);
   }
 
+  function fimUltimaLicenca(source, nick) {
+    const { nucleo, events } = source;
+    const raiz = nucleo.apelidos(events);
+    const key = raiz(nucleo.chaveNick(nick));
+    const intervalos = nucleo.licencasDe(events, raiz).get(key)?.intervalos || [];
+    const ultima = intervalos.at(-1);
+    return ultima && !ultima.semInicio && Number.isInteger(ultima.fim) ? ultima.fim : null;
+  }
+
+  function diasOfflineAposLicenca(ultimoAcesso, fimLicencaDia, agora = new Date()) {
+    const diasDesdeAcesso = Math.floor((agora - new Date(ultimoAcesso)) / 864e5);
+    const diaAtual = Math.round(Date.UTC(agora.getFullYear(), agora.getMonth(), agora.getDate()) / 864e5);
+    return Number.isInteger(fimLicencaDia) && fimLicencaDia <= diaAtual
+      ? Math.min(diasDesdeAcesso, diaAtual - fimLicencaDia)
+      : diasDesdeAcesso;
+  }
+
+  function cargoCompativel(nucleo, cargoPlanilha, cargoRequerimento) {
+    const planilha = nucleo.norm(cargoPlanilha);
+    const requerimento = nucleo.norm(cargoRequerimento);
+    if (planilha === requerimento) return true;
+    // A área do conselho é um complemento do cargo, não uma graduação diferente.
+    return /^conselheiro\(a\) d(?:a|as|o|os)\s+/.test(planilha) && requerimento === 'conselheiro(a)';
+  }
+
   function conciliar(source, { oficiais, system, inativos, graduacao, offline, perfisIrregulares }) {
     const { nucleo, events } = source;
     const rootNick = nucleo.apelidos(events);
@@ -156,7 +181,6 @@
     const blocked = new Set();
     const aliases = new Set();
     const reviews = [];
-    const expired = [];
     const review = (member, message, event) => {
       blocked.add(nucleo.chaveNick(member.nick));
       reviews.push({ nick: member.nick, cargo: member.cargo, motivo: message, url: event?.url || '' });
@@ -184,41 +208,19 @@
       }
       if (lastMovement?.grupo === 'saida') review(member, `Saída já registrada em ${nucleo.fmtDia(lastMovement.dia)}; confira a planilha antes de agir.`, lastMovement);
       else if (lastMovement?.grupo === 'entrada' && !systemNick && today - lastMovement.dia <= 7) review(member, `Entrada recente em ${nucleo.fmtDia(lastMovement.dia)}; confira a sincronização com o System.`, lastMovement);
-      if (cargoChange && nucleo.norm(cargoChange.cargoNovo) !== nucleo.norm(member.cargo)) review(member, `Cargo divergente: planilha ${member.cargo}; requerimento ${cargoChange.cargoNovo}.`, cargoChange);
+      if (cargoChange && !cargoCompativel(nucleo, member.cargo, cargoChange.cargoNovo)) review(member, `Cargo divergente: planilha ${member.cargo}; requerimento ${cargoChange.cargoNovo}.`, cargoChange);
       if (member.estaLicenciado && !license) review(member, 'A planilha marca licença, mas o requerimento não foi localizado no período lido. Confira manualmente.', null);
       if (member.estaLicenciado && (license?.retorno || license?.retornoTarde)) review(member, 'Há retorno registrado, mas a planilha ainda marca licença. Atualize a planilha antes de agir.', license.retorno || license.retornoTarde);
 
-      if (!license || license.semInicio || !Number.isInteger(license.fim) || license.retorno || license.retornoTarde) continue;
-      if (lastMovement?.grupo === 'saida' && lastMovement.dia >= license.ini) continue;
-      const laterPenalty = history.some(e => e.dia >= license.fim && (e.grupo === 'saida' || e.grupo === 'entrada' || e.tipo === 'mudanca'));
-      if (laterPenalty) continue;
-      // fim é exclusivo: o primeiro dia após a licença é fim; o quinto é fim + 4.
-      if (today < license.fim + 4) {
-        if (today >= license.ini) blocked.add(nucleo.chaveNick(member.nick));
-        continue;
-      }
-      if (!systemNick) {
-        review(member, `Licença encerrada em ${nucleo.fmtDia(license.fim - 1)}, mas o membro não aparece no System. Confira antes de aplicar a medida.`, license.eventos.at(-1));
-        continue;
-      }
-      const role = nucleo.norm(member.cargo).replace(/\([ao]\)/g, '').trim();
-      const isProfessor = /^professor(?:a)?$/.test(role);
-      const type = isProfessor ? 'expulsao' : 'rebaixamento';
-      if (!isProfessor && !/(coordenador|graduador|estagiari|conselheir|lider)/.test(role)) {
-        review(member, `Licença encerrada em ${nucleo.fmtDia(license.fim - 1)}, mas o cargo precisa ser confirmado.`, license.eventos.at(-1));
-        continue;
-      }
-      if (blocked.has(nucleo.chaveNick(member.nick))) continue;
-      expired.push({ ...member, tipo: type, dias: today - license.fim + 1, fimLicenca: nucleo.fmtDia(license.fim - 1), prazoRetorno: nucleo.fmtDia(license.fim + 4), periodoCofre: `${nucleo.fmtDia(license.fim)} a ${nucleo.fmtDia(license.fim + 4)}`, requerimento: license.eventos[0]?.url || '' });
-      blocked.add(nucleo.chaveNick(member.nick));
+      if (license && today >= license.ini && today < license.fim) blocked.add(nucleo.chaveNick(member.nick));
     }
     const available = list => list.filter(member => !blocked.has(nucleo.chaveNick(member.nick)));
     return {
       inativos: available(inativos), graduacao: available(graduacao), offline: available(offline),
-      perfisIrregulares: available(perfisIrregulares), expired, reviews, aliases
+      perfisIrregulares: available(perfisIrregulares), reviews, aliases
     };
   }
 
-  root.FiscalRequerimentos = { ler, atualizar, conciliar, licencaAtiva };
-  if (typeof module === 'object' && module.exports) module.exports = { conciliar };
+  root.FiscalRequerimentos = { ler, atualizar, conciliar, licencaAtiva, fimUltimaLicenca, diasOfflineAposLicenca };
+  if (typeof module === 'object' && module.exports) module.exports = { conciliar, fimUltimaLicenca, diasOfflineAposLicenca };
 })(typeof window === 'undefined' ? globalThis : window);

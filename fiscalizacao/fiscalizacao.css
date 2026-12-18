@@ -1008,8 +1008,7 @@ input[type="radio"] {
   padding: 20px 22px 24px;
 }
 
-.tab-content > section > div:nth-child(2) > div:first-child:not([id]),
-.fc-license-note {
+.tab-content > section > div:nth-child(2) > div:first-child:not([id]) {
   margin-bottom: 18px;
   padding: 13px 16px;
   border-radius: 12px;
@@ -1078,8 +1077,8 @@ ul[id^="lista-"] > li svg {
   flex-shrink: 0;
 }
 
-ul[id^="lista-"] > li button:has(> i:only-child),
-ul[id^="lista-"] > li button:has(> svg:only-child) {
+ul[id^="lista-"] > li button[data-action="desconsiderar"]:has(> i:only-child),
+ul[id^="lista-"] > li button[data-action="desconsiderar"]:has(> svg:only-child) {
   display: inline-grid;
   place-items: center;
   width: 32px;
@@ -1091,15 +1090,30 @@ ul[id^="lista-"] > li button:has(> svg:only-child) {
   transition: all 0.18s var(--fc-ease);
 }
 
-ul[id^="lista-"] > li button:has(> i:only-child) i,
-ul[id^="lista-"] > li button:has(> svg:only-child) svg {
+ul[id^="lista-"] > li button[data-action="desconsiderar"]:has(> i:only-child) i,
+ul[id^="lista-"] > li button[data-action="desconsiderar"]:has(> svg:only-child) svg {
   margin-right: 0;
 }
 
-ul[id^="lista-"] > li button:has(> i:only-child):hover {
+ul[id^="lista-"] > li button[data-action="desconsiderar"]:has(> i:only-child):hover {
   color: var(--fc-rose);
   border-color: var(--fc-rose-border);
   background: var(--fc-rose-soft);
+}
+
+#lista-outros > li.fc-conflict-card { padding: 0; background: var(--fc-surface); }
+.fc-conflict-card .fc-conflict-summary { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 18px; padding: 18px 20px; }
+.fc-conflict-card .fc-conflict-summary > div:first-child { width: 64px; min-width: 0; }
+.fc-conflict-card .fc-conflict-info { min-width: 0; text-align: left; }
+.fc-conflict-card .fc-conflict-info > div { justify-content: flex-start; }
+.fc-conflict-card .fc-conflict-toolbar { justify-content: flex-end; }
+.fc-conflict-card .fc-conflict-toolbar button { width: auto; height: auto; min-height: 36px; padding: 7px 12px; display: inline-flex; gap: 8px; }
+.fc-conflict-card .fc-conflict-actions { padding: 18px 20px; background: var(--fc-surface-muted); border-top: 1px solid var(--fc-border); }
+.fc-conflict-card .fc-conflict-actions > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.fc-conflict-card .fc-conflict-actions button { width: auto; height: auto; min-height: 38px; padding: 8px 13px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: normal; }
+@media (max-width: 760px) {
+  .fc-conflict-card .fc-conflict-summary { grid-template-columns: 64px minmax(0, 1fr); }
+  .fc-conflict-card .fc-conflict-toolbar { grid-column: 1 / -1; justify-content: flex-start; }
 }
 
 /* Labels de checkbox viram pílulas interativas limpas */
@@ -1159,9 +1173,7 @@ ul[id^="lista-"] > li.fc-member-card {
 .fc-member-heading > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fc-member-heading h4 { font: 700 1.15rem var(--fc-font-display); color: var(--fc-text); overflow-wrap: anywhere; }
 .fc-member-heading > span { display: inline-flex; align-items: center; padding: 5px 9px; border-radius: 7px; background: var(--fc-rose-soft); color: var(--fc-rose); font-size: .72rem; font-weight: 700; }
-.fc-member-main > p:not(.fc-license-source) { display: inline-flex; margin: 0 0 14px; padding: 4px 9px; border-radius: 7px; background: var(--fc-brand-soft); color: var(--fc-brand-bright); font-size: .72rem; font-weight: 700; }
-.fc-license-source { margin: 0 0 14px; padding: 11px 13px; border: 1px solid var(--fc-border); border-left: 3px solid var(--fc-brand-bright); border-radius: 9px; background: var(--fc-surface-muted); color: var(--fc-text-secondary); font-size: .8rem; }
-.fc-license-source a { color: var(--fc-brand-bright); text-decoration: underline; }
+.fc-member-main > p { display: inline-flex; margin: 0 0 14px; padding: 4px 9px; border-radius: 7px; background: var(--fc-brand-soft); color: var(--fc-brand-bright); font-size: .72rem; font-weight: 700; }
 .fc-member-main .space-y-4 > div + div { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--fc-border); }
 .fc-member-main .space-y-4 > div > div:first-child { margin-bottom: 8px; }
 .fc-member-main .space-y-4 > div > div:first-child span { color: var(--fc-text-muted); font-size: .7rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
