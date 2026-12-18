@@ -125,7 +125,7 @@
   function historyLabel(key) {
     if (key === 'forum') return 'Requerimento no fórum';
     if (key === 'planilha') return 'Planilha · envio pelo fluxo anterior';
-    return key.startsWith('firebase') ? 'NEXUS / Firebase' : 'Carta por MP';
+    return key.startsWith('firebase') ? 'Atualização no NEXUS' : 'Carta por MP';
   }
   function renderHistory() {
     const container = $('fc-history-list'); container.replaceChildren();
@@ -173,9 +173,12 @@
         try {
           const current=await conferido();
           notify('Enviando requerimento. Depois serão atualizados NEXUS, cartas e o registro da planilha.');
+          renderHistory();
+          if (!$('fc-send-status').open) $('fc-send-status').showModal();
           await flow.enviar({codigo,topic:Number(topic),autor:current.usuario.nick,operacoes,informacoesCarta});
           motor.complete(ids);markMP(ids);motor.salvarEstadoAtual();btn.textContent='Envio concluído';
           notify('Requerimento, NEXUS e cartas concluídos. Registro da planilha encaminhado pelo fluxo existente.');
+          if ($('fc-send-status').open) $('fc-send-status').close();
           const enviouCarta = operacoes.some(a => ['rebaixamento', 'expulsao'].includes(a.tipo));
           showFeedback('Envio concluído', enviouCarta
             ? 'O requerimento foi publicado, o NEXUS foi atualizado e a MP foi enviada. Confira a carta na caixa de saída do fórum.'

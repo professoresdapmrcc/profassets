@@ -25,13 +25,15 @@
   }
   function firebasePayload(action, nick, autor, idempotencyKey) {
     const { tipo, campos } = action;
+    if (!['rebaixamento', 'saida', 'expulsao'].includes(tipo)) throw new Error('Ação sem integração definida no NEXUS. Confira o requerimento antes de postar.');
+    if (!nick || !autor) throw new Error('Nick e responsável são obrigatórios para atualizar o NEXUS.');
     const base = { nicknames: nick, motivo: String(campos.Motivo || ''), autor, idempotencyKey };
     if (tipo === 'rebaixamento') {
       if (!campos['Novo cargo']) throw new Error('O novo cargo não foi identificado.');
       return { route: 'rebaixamento', payload: { ...base, novoCargo: campos['Novo cargo'] } };
     }
-    // Same departure endpoint used by the Company's requests; expulsion is a departure with its reason.
-    return { route: 'saida', payload: { ...base, tipo, data: campos.Data || new Date().toLocaleDateString('pt-BR'), motivo: tipo === 'expulsao' ? 'Expulsão: ' + base.motivo : base.motivo } };
+    // The requests page uses /saida for departures. Expulsion also removes the member from NEXUS.
+    return { route: 'saida', payload: { ...base, data: campos.Data || new Date().toLocaleDateString('pt-BR'), motivo: tipo === 'expulsao' ? 'Expulsão: ' + base.motivo : base.motivo } };
   }
   function criar({ storage, postar, firebase, carta, planilha, onChange = () => {} }) {
     const STORAGE = 'PROF_FISCALIZACAO_ENVIOS_V1';
