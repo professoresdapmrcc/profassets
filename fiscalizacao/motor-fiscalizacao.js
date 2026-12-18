@@ -3092,9 +3092,9 @@ function abrirModal(tipo) {
 
     if (tipo !== 'req-inativos') {
         conteudoHTML += `
-                <div class="bg-indigo-50 dark:bg-indigo-900/20 p-4 rounded-xl border border-indigo-100 dark:border-indigo-800 mb-6">
-                    <label class="block text-xs font-bold text-indigo-800 dark:text-indigo-300 uppercase mb-2">Responsável pela Postagem</label>
-                    <input type="text" id="nick-responsavel" value="${localStorage.getItem('nickResponsavel') || ''}" onchange="localStorage.setItem('nickResponsavel', this.value)" class="w-full bg-white dark:bg-[#1e293b] border border-slate-300 dark:border-slate-600 rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Digite seu nickname aqui (será salvo automaticamente)...">
+                <div class="fc-responsible-field">
+                    <label for="nick-responsavel">Responsável pela Postagem</label>
+                    <input type="text" id="nick-responsavel" value="${localStorage.getItem('nickResponsavel') || ''}" onchange="localStorage.setItem('nickResponsavel', this.value)" placeholder="Digite seu nickname aqui (será salvo automaticamente)...">
                 </div>`;
     }
 
@@ -3197,7 +3197,7 @@ function abrirModal(tipo) {
         const mpFeita = document.getElementById(chkId?.replace('chk-req-', 'chk-mp-'))?.checked;
 
         let botoes = `
-                    <button class="btn ${reqFeito ? 'bg-green-600 cursor-default' : 'btn-primary'} flex-1 py-2 rounded-lg text-sm flex items-center justify-center gap-2"
+                    <button class="btn fc-post-action fc-post-action-request"
                         ${reqFeito ? 'disabled' : ''}
                         onclick="postarAcao(this, '${bbCodificado}', '${ID_TOPICO_FORUM}', '${chkId}')">
                         <i class="fa-solid ${reqFeito ? 'fa-check' : 'fa-paper-plane'}"></i> ${reqFeito ? 'Postado' : 'Postar Requerimento'}
@@ -3205,7 +3205,7 @@ function abrirModal(tipo) {
 
         if (tipoAcao) {
             botoes += `
-                    <button class="btn ${medalFeita ? 'bg-green-600 cursor-default' : 'bg-purple-600 hover:bg-purple-700'} text-white flex-1 py-2 rounded-lg text-sm flex items-center justify-center gap-2"
+                    <button class="btn fc-post-action fc-post-action-medal"
                         ${medalFeita ? 'disabled' : ''}
                         onclick="postarMedalha(this, '${m.nick}', '${tipoAcao}', '${motivo}', '${m.cargo}', '${medalChkId}', '${m.periodoCofre || ''}')">
                         <i class="fa-solid ${medalFeita ? 'fa-check' : 'fa-medal'}"></i> ${medalFeita ? 'Postada' : 'Postar Medalha'}
@@ -3215,7 +3215,7 @@ function abrirModal(tipo) {
         if (tipoModal !== 'req-inativos') {
             const mpChkId = chkId ? chkId.replace('chk-req-', 'chk-mp-') : '';
             botoes += `
-                    <button class="btn ${mpFeita ? 'bg-green-600 cursor-default' : 'bg-amber-500 hover:bg-amber-600'} text-white flex-1 py-2 rounded-lg text-sm flex items-center justify-center gap-2"
+                    <button class="btn fc-post-action fc-post-action-mp"
                         ${mpFeita ? 'disabled' : ''}
                         onclick="abrirModalMP('${m.nick}', '${tipoAcao || 'rebaixamento'}', '${motivoReq}', '${mpChkId}')">
                         <i class="fa-solid ${mpFeita ? 'fa-check' : 'fa-envelope'}"></i> ${mpFeita ? 'Enviada' : 'Enviar MP'}
@@ -3223,13 +3223,13 @@ function abrirModal(tipo) {
         }
 
         return `
-                <div class="bg-white dark:bg-[#1e293b] p-5 rounded-xl border border-slate-200 dark:border-slate-700 mb-4 shadow-sm">
-                    <div class="flex justify-between items-start mb-3">
-                        <h4 class="font-bold text-slate-800 dark:text-slate-100">${m.nick}</h4>
-                        <span class="text-xs font-mono bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded">${titulo}</span>
+                <div class="fc-post-item">
+                    <div class="fc-post-item-head">
+                        <h4>${m.nick}</h4>
+                        <span>${titulo}</span>
                     </div>
-                    <pre class="bg-slate-50 dark:bg-[#020617] p-3 rounded-lg text-[10px] text-slate-600 dark:text-slate-400 font-mono mb-4 overflow-x-auto border border-slate-200 dark:border-slate-800 custom-scrollbar">${escaparHTML(bbcode)}</pre>
-                    <div class="flex flex-col md:flex-row gap-3">${botoes}</div>
+                    <pre class="fc-bbcode-preview">${escaparHTML(bbcode)}</pre>
+                    <div class="fc-post-actions">${botoes}</div>
                 </div>`;
     };
 

@@ -34,7 +34,8 @@
     if (session && next.usuario.id !== session.usuario.id) throw new Error('A conta logada mudou. Atualize a página antes de continuar.');
     session = next;
     $('fc-user').textContent = next.usuario.nick;
-    $('fc-role').textContent = next.perfil.cargo || 'Cargo no NEXUS indisponível';
+    $('fc-role').textContent = next.perfil.cargo || '';
+    $('fc-role').hidden = !next.perfil.cargo;
     $('fc-session-status').textContent = 'Sessão do fórum';
     window.FiscalMotor?.setActor(next.usuario.nick);
     return next;

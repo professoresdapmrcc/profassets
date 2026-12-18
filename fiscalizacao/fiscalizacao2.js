@@ -1,4 +1,16 @@
 (() => {
+  const styles = [...document.querySelectorAll('link[rel="stylesheet"]')];
+  const assistanceStyles = styles.filter(link => new URL(link.href).pathname.endsWith('/assistencia.css'));
+  const removeAssistanceStyles = () => assistanceStyles.forEach(link => link.remove());
+  if (!styles.some(link => new URL(link.href).pathname.endsWith('/fiscalizacao/fiscalizacao-utilitarios.css'))) {
+    const utilStyle = document.createElement('link');
+    utilStyle.rel = 'stylesheet';
+    utilStyle.href = new URL('fiscalizacao-utilitarios.css', document.currentScript.src).href;
+    utilStyle.onload = removeAssistanceStyles;
+    const mainStyle = styles.find(link => new URL(link.href).pathname.endsWith('/fiscalizacao/fiscalizacao.css'));
+    if (mainStyle) mainStyle.before(utilStyle);
+    else document.head.append(utilStyle);
+  } else removeAssistanceStyles();
   document.body.insertAdjacentHTML('afterbegin', String.raw`
 
     <nav class="fc-topbar"><a class="fc-brand" href="#fc-prepare"><span id="fc-logo"><img id="logo-professores" src="https://professoresdapmrcc.github.io/profassets/fiscalizacao/assets/emblema.png" alt="Emblema dos Professores" class="w-10 h-10 object-contain drop-shadow-md group-hover:scale-110 transition-transform duration-500 cursor-pointer pl-1"></span><span><strong>PROFESSORES</strong><small>Central de Fiscalização</small></span></a><div class="fc-account"><span id="fc-session-status">Verificando acesso</span><span id="fc-user">Usuário do fórum</span><small id="fc-role">Consultando NEXUS</small></div><button id="fc-theme" class="fc-icon" type="button" aria-label="Alternar tema"><i class="fa-solid fa-moon" aria-hidden="true"></i></button></nav>
