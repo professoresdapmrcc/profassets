@@ -163,9 +163,37 @@
     return /^conselheiro\(a\) d(?:a|as|o|os)\s+/.test(planilha) && requerimento === 'conselheiro(a)';
   }
 
-  function resolverNickForum(source, oficiais) {
+  function chaveTransferencia(nucleo, event) {
+    return `${nucleo.chaveNick(event.nickAntigo)}>${nucleo.chaveNick(event.nickNovo)}`;
+  }
+
+  async function classificarTransferenciasForum(source, oficiais, nicksForum, consultarId) {
     const { nucleo, events } = source;
+    const atuais = new Set(oficiais.map(m => nucleo.chaveNick(m.nick)));
+    const noForum = new Set(nicksForum.map(nucleo.chaveNick));
     const raiz = nucleo.apelidos(events);
+    const raizesAtuais = new Set([...atuais].map(raiz));
+    const cache = new Map();
+    const id = nick => {
+      const key = nucleo.chaveNick(nick);
+      if (!cache.has(key)) cache.set(key, Promise.resolve().then(() => consultarId(nick)).catch(() => null));
+      return cache.get(key);
+    };
+    const transferencias = events.filter(e => e.tipo === 'transferencia' && e.nickAntigo && e.nickNovo
+      && noForum.has(nucleo.chaveNick(e.nickAntigo))
+      && !atuais.has(nucleo.chaveNick(e.nickAntigo))
+      && raizesAtuais.has(raiz(nucleo.chaveNick(e.nickNovo))));
+    return (await Promise.all(transferencias.map(async event => {
+      const [antigoId, novoId] = await Promise.all([id(event.nickAntigo), id(event.nickNovo)]);
+      return { event, chave: chaveTransferencia(nucleo, event), situacao: antigoId && novoId
+        ? antigoId === novoId ? 'mesma' : 'outra'
+        : 'incerta', consulta: antigoId && novoId ? 'completa' : antigoId ? 'novo-indisponivel' : novoId ? 'antigo-indisponivel' : 'indisponivel' };
+    })));
+  }
+
+  function resolverNickForum(source, oficiais, transferenciasConfirmadas = new Set()) {
+    const { nucleo, events } = source;
+    const raiz = nucleo.apelidos(events.filter(e => e.tipo !== 'transferencia' || transferenciasConfirmadas.has(chaveTransferencia(nucleo, e))));
     const atuais = new Set(oficiais.map(m => nucleo.chaveNick(m.nick)));
     const porRaiz = new Map();
     const ambiguos = new Set();
@@ -240,6 +268,6 @@
     };
   }
 
-  root.FiscalRequerimentos = { ler, atualizar, conciliar, licencaAtiva, fimUltimaLicenca, diasOfflineAposLicenca, resolverNickForum };
-  if (typeof module === 'object' && module.exports) module.exports = { conciliar, fimUltimaLicenca, diasOfflineAposLicenca, resolverNickForum };
+  root.FiscalRequerimentos = { ler, atualizar, conciliar, licencaAtiva, fimUltimaLicenca, diasOfflineAposLicenca, resolverNickForum, classificarTransferenciasForum };
+  if (typeof module === 'object' && module.exports) module.exports = { conciliar, fimUltimaLicenca, diasOfflineAposLicenca, resolverNickForum, classificarTransferenciasForum };
 })(typeof window === 'undefined' ? globalThis : window);

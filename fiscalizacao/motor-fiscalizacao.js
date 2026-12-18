@@ -1131,7 +1131,20 @@ async function iniciarVerificacao(modo) {
         const oficiaisParaAlias = linhas
             .map(linha => ({ nick: String(linha[1] || '').trim(), cargo: String(linha[0] || '').toLowerCase() }))
             .filter(m => m.nick && !m.cargo.includes('consultor') && !m.cargo.includes('honrosa'));
-        const resolverNick = window.FiscalRequerimentos.resolverNickForum(requerimentos, oficiaisParaAlias);
+        const nicksForum = [textoForumProfessores, textoForumCoordenadores, textoForumGraduadores]
+            .flatMap(extrairNicksDoSubforum);
+        statusProcesso.innerText = 'Conferindo transferências de conta...';
+        const transferenciasForum = await window.FiscalRequerimentos.classificarTransferenciasForum(
+            requerimentos, oficiaisParaAlias, nicksForum, async nick => {
+                const resposta = await fetchWithProxy(`${URL_API_HABBO}?name=${encodeURIComponent(nick)}`, {}, prioridadeDireto);
+                if (!resposta.ok) return null;
+                const usuario = await resposta.json();
+                return usuario?.uniqueId || null;
+            }
+        );
+        const transferenciasConfirmadas = new Set(transferenciasForum
+            .filter(item => item.situacao === 'mesma').map(item => item.chave));
+        const resolverNick = window.FiscalRequerimentos.resolverNickForum(requerimentos, oficiaisParaAlias, transferenciasConfirmadas);
         const nicksPorSubforum = {
             professores: new Set(extrairNicksDoSubforum(textoForumProfessores).map(resolverNick)),
             coordenadores: new Set(extrairNicksDoSubforum(textoForumCoordenadores).map(resolverNick)),
@@ -1220,9 +1233,28 @@ async function iniciarVerificacao(modo) {
             inativos: inativosFinal, graduacao: graduacaoFinal,
             offline, perfisIrregulares
         });
-        const errosVerificacao = [...resultadoOffline.erros, ...conferencia.reviews];
+        const transferenciasIncertas = new Set(transferenciasForum
+            .filter(item => item.situacao === 'incerta')
+            .map(item => normalizarNick(item.event.nickAntigo)));
+        const errosVerificacao = [...resultadoOffline.erros, ...conferencia.reviews,
+            ...transferenciasForum.filter(item => item.situacao === 'incerta').map(({ event, consulta }) => ({
+                nick: event.nickAntigo,
+                cargo: '',
+                motivo: consulta === 'novo-indisponivel'
+                    ? `Transferência para ${event.nickNovo}: a consulta não confirmou o novo nick no Habbo. Confira a escrita do nome e o requerimento antes de alterar o acesso ao subfórum.`
+                    : `Transferência para ${event.nickNovo}: não foi possível confirmar se houve renomeação da mesma conta ou uso de outra conta. Confira o requerimento e os perfis antes de alterar o acesso ao subfórum.`,
+                url: event.url || ''
+            }))];
         const aliases = conferencia.aliases;
-        const removerDoForumConferido = removerDoForum.filter(m => !aliases.has(normalizarNick(m.nick)));
+        const removerDoForumConferido = removerDoForum
+            .filter(m => !aliases.has(normalizarNick(m.nick)) && !transferenciasIncertas.has(normalizarNick(m.nick)))
+            .map(m => {
+                const transferencia = transferenciasForum.find(item => item.situacao === 'outra'
+                    && normalizarNick(item.event.nickAntigo) === normalizarNick(m.nick));
+                return transferencia ? { ...m,
+                    status: `Outra conta do Habbo: ${transferencia.event.nickAntigo} → ${transferencia.event.nickNovo}. Confira o acesso antigo antes de remover.`,
+                    requerimento: transferencia.event.url || '' } : m;
+            });
         retirarDosGrupos.retirar = retirarDosGrupos.retirar.filter(m => !aliases.has(normalizarNick(m.nick)));
 
         const enriquecerComDadosHabbo = (lista) => {
@@ -2626,7 +2658,8 @@ function criarCardMembro(m, idx, tipo) {
         </div>` : '';
 
     const contentHtml = conteudoPerfilAguardando || (tipo === 'remover-forum' ? `
-        <p class="text-[11px] text-slate-500 dark:text-slate-400 font-mono bg-slate-100 dark:bg-slate-800/50 px-2 py-1 rounded-md inline-block mb-4 border border-slate-200 dark:border-slate-700/50">${m.status || 'Verificar manualmente'}</p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 font-mono bg-slate-100 dark:bg-slate-800/50 px-2 py-1 rounded-md inline-block mb-4 border border-slate-200 dark:border-slate-700/50">${escaparHtmlSeguro(m.status || 'Verificar manualmente')}</p>
+        ${urlRequerimentoSeguro(m.requerimento) ? `<a href="${escaparHtmlSeguro(urlRequerimentoSeguro(m.requerimento))}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-xs mb-4"><i class="fa-solid fa-arrow-up-right-from-square"></i>Abrir transferência</a>` : ''}
         <div class="space-y-3">
             ${m.subforuns && m.subforuns.includes('professores') ? `
             <div class="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/20 rounded-xl border border-slate-100 dark:border-slate-800/40 transition-all hover:bg-slate-100 dark:hover:bg-slate-800/30">

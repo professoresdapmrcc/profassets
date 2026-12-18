@@ -510,8 +510,8 @@
                                 <i class="fa-solid fa-triangle-exclamation"></i>
                             </div>
                             <h3 class="text-lg font-bold text-red-700 dark:text-red-400 flex items-center gap-2">
-                                Erros de Verificação
-                                <i class="fa-solid fa-circle-info text-xs text-red-500/60 cursor-help" title="Membros que não puderam ser verificados por falha na API ou nos proxies."></i>
+                                Casos para revisão
+                                <i class="fa-solid fa-circle-info text-xs text-red-500/60 cursor-help" title="Divergências e consultas que precisam de conferência manual."></i>
                             </h3>
                         </div>
                         <span id="contador-erros" class="bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-300 px-3 py-1 rounded-full text-xs font-bold border border-red-200 dark:border-red-700">0
@@ -521,9 +521,7 @@
                     <div class="p-6">
                         <div class="bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 p-4 rounded-xl mb-6 flex gap-3 text-sm">
                             <i class="fa-solid fa-bug mt-1"></i>
-                            <p><strong>Atenção:</strong> Estes membros não puderam ser verificados porque a API do Habbo
-                                ou os proxies não responderam após múltiplas tentativas. <strong>Verifique manualmente</strong>
-                                o perfil deles no jogo ou tente rodar a verificação novamente.</p>
+                            <p><strong>Confira antes de agir.</strong> Esta lista reúne divergências de requerimentos, transferências de conta e consultas que a API não conseguiu confirmar. Abra a fonte indicada em cada caso.</p>
                         </div>
 
                         <ul id="lista-erros" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></ul>
