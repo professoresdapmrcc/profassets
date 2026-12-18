@@ -77,6 +77,16 @@
       if (!success && !destination) throw new Error('O fórum não apresentou uma confirmação de envio. Confira o destino antes de tentar novamente.');
     } catch (error) { if (!submitted) error.naoEnviado = true; throw error; }
   }
+  window.FiscalizacaoEnviarMP = async ({ nick, assunto, mensagem }) => {
+    try { await conferido(); }
+    catch (error) { error.naoEnviado = true; throw error; }
+    await nativeSend('/privmsg?mode=post', {
+      'username[]': nick,
+      mode: 'post',
+      subject: assunto,
+      message: mensagem,
+    }, 'mp');
+  };
   async function firebase({ route, payload }) {
     if (!['rebaixamento', 'saida'].includes(route)) { const error = new Error('Ação do NEXUS não reconhecida.'); error.naoEnviado = true; throw error; }
     const response = await fetch('https://api-7ljxwrvhpa-uc.a.run.app/' + route, {

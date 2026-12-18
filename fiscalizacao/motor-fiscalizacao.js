@@ -3528,6 +3528,7 @@ window.abrirModalMP = function (nick, tipo, motivo, chkId) {
     checkboxMPAtual = chkId || '';
 
     botaoEnviarMP.disabled = false;
+    botaoEnviarMP.removeAttribute('aria-busy');
     botaoEnviarMP.innerHTML = `<i class="fa-solid fa-paper-plane"></i> ${ehAvisoPerfil ? 'Enviar aviso e iniciar prazo' : 'Enviar MP'}`;
     botaoEnviarMP.className = "w-full btn bg-amber-500 hover:bg-amber-600 text-white py-3 rounded-xl font-semibold flex items-center justify-center gap-2";
 
@@ -3548,14 +3549,13 @@ window.fecharModalMP = function () {
     }, 300);
 };
 
-window.enviarMP = function () {
+window.enviarMP = async function () {
+    if (botaoEnviarMP.disabled) return;
     const nick = mpDestinatario.value;
     const tipo = mpTipo.value;
     const motivo = mpMotivo.value || "Infração";
     const consideracoes = mpConsideracoes.value || "Fundamento";
     const linkProva = mpProva.value || "#";
-    const hoje = new Date().toLocaleDateString('pt-BR');
-
     let template = tipo === 'aviso-perfil'
         ? TEMPLATE_MP_AVISO_PERFIL
         : tipo === 'expulsao' ? TEMPLATE_MP_EXPULSAO : TEMPLATE_MP_REBAIXAMENTO;
@@ -3571,16 +3571,17 @@ window.enviarMP = function () {
         : `[PROF] Carta de ${tipo === 'expulsao' ? 'Expulsão' : 'Rebaixamento'}`;
 
     botaoEnviarMP.disabled = true;
+    botaoEnviarMP.setAttribute('aria-busy', 'true');
     botaoEnviarMP.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Enviando...';
 
-    $.post("/privmsg", {
-        "username[]": [nick],
-        subject: assunto,
-        message: mensagem,
-        mode: "post",
-        post: 1
-    })
-        .done(function () {
+    try {
+        if (typeof window.FiscalizacaoEnviarMP !== 'function') {
+            const error = new Error('O envio de MP ainda não está pronto. Atualize a página e tente novamente.');
+            error.naoEnviado = true;
+            throw error;
+        }
+        await window.FiscalizacaoEnviarMP({ nick, assunto, mensagem });
+            botaoEnviarMP.removeAttribute('aria-busy');
             botaoEnviarMP.innerHTML = '<i class="fa-solid fa-check"></i> Enviado com Sucesso!';
             botaoEnviarMP.classList.remove('bg-amber-500', 'hover:bg-amber-600');
             botaoEnviarMP.classList.add('bg-green-600', 'hover:bg-green-700');
@@ -3629,17 +3630,21 @@ window.enviarMP = function () {
                     document.getElementById('progresso-mp-container').classList.add('hidden');
                 }, 1500);
             }
-        })
-        .fail(function () {
-            botaoEnviarMP.innerHTML = '<i class="fa-solid fa-xmark"></i> Erro ao Enviar';
+    } catch (error) {
+            botaoEnviarMP.removeAttribute('aria-busy');
+            const podeReenviar = error.naoEnviado === true;
+            showToast(error.message || 'Não foi possível confirmar o envio da MP.', 'error');
+            botaoEnviarMP.innerHTML = podeReenviar
+                ? '<i class="fa-solid fa-xmark"></i> Erro ao enviar'
+                : '<i class="fa-solid fa-triangle-exclamation"></i> Confira a caixa de saída';
             botaoEnviarMP.classList.remove('bg-amber-500', 'hover:bg-amber-600');
             botaoEnviarMP.classList.add('bg-red-600', 'hover:bg-red-700');
-            setTimeout(() => {
+            if (podeReenviar) setTimeout(() => {
                 botaoEnviarMP.disabled = false;
                 botaoEnviarMP.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Tentar Novamente';
                 botaoEnviarMP.className = "w-full btn bg-amber-500 hover:bg-amber-600 text-white py-3 rounded-xl font-semibold flex items-center justify-center gap-2";
             }, 2000);
-        });
+    }
 };
 
 window.postarMedalha = function (btn, nick, tipo, motivo, cargo, chkId) {
