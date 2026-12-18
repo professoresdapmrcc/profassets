@@ -73,7 +73,17 @@
         for (const [index, action] of record.operacoes.entries()) {
           for (const [recipient, nick] of action.nicks.entries()) {
             const suffix = `${index}-${recipient}`;
-            await etapa(rows, record, 'firebase-' + suffix, () => firebase(firebasePayload(action, nick, autor, record.id + ':' + suffix)));
+            const nexusKey = 'firebase-' + suffix;
+            if (!record.nexusFalhas?.[nexusKey]) {
+              try {
+                await etapa(rows, record, nexusKey, () => firebase(firebasePayload(action, nick, autor, record.id + ':' + suffix)));
+              } catch (error) {
+                // A falha do NEXUS não impede a carta. A pessoa confere o cadastro e regulariza manualmente.
+                record.nexusFalhas ||= {};
+                record.nexusFalhas[nexusKey] = { nick, motivo: error.message };
+                salvar(rows);
+              }
+            }
             if (['rebaixamento', 'expulsao'].includes(action.tipo)) {
               await etapa(rows, record, 'carta-' + suffix, () => carta(nick, action.tipo, action.campos.Motivo, record.informacoesCarta));
             }

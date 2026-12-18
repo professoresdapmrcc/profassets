@@ -127,6 +127,8 @@
     if (key === 'planilha') return 'Planilha · envio pelo fluxo anterior';
     return key.startsWith('firebase') ? 'Atualização no NEXUS' : 'Carta por MP';
   }
+  const nexusPendencias = record => Object.values(record?.nexusFalhas || {}).map(item => item.nick);
+  const nexusAviso = record => 'Não conseguimos confirmar a atualização no NEXUS para ' + nexusPendencias(record).join(', ') + '. Confira o cadastro e, se ainda estiver desatualizado, faça a atualização pelo procedimento normal. O requerimento já foi publicado; não poste novamente no fórum.';
   function renderHistory() {
     const container = $('fc-history-list'); container.replaceChildren();
     let rows = [];
@@ -139,9 +141,10 @@
       const stages = document.createElement('ul');
       for (const [key, state] of Object.entries(record.etapas)) { const li=document.createElement('li'); li.dataset.state=state; li.textContent=historyLabel(key)+' — '+({concluido:key==='planilha'?'enviado, sem confirmação de gravação':'concluído',incerto:'conferir no destino',enviando:'resultado pendente',pendente:'não enviado'}[state] || state); stages.append(li); }
       card.append(title,meta,stages);
+      if (nexusPendencias(record).length) { const p=document.createElement('p'); p.className='fc-error'; p.textContent=nexusAviso(record); card.append(p); }
       if (record.erro) { const p=document.createElement('p'); p.className='fc-error'; p.textContent=record.erro; card.append(p); }
       const link=document.createElement('a'); link.href=forumOrigin+'/t'+record.topic+'-?view=newest'; link.target='_blank'; link.rel='noopener noreferrer'; link.textContent='Conferir requerimento no fórum'; card.append(link);
-      if (!record.concluido && !Object.values(record.etapas).some(s=>['incerto','enviando'].includes(s))) {
+      if (!record.concluido && !Object.entries(record.etapas).some(([key,state])=>!key.startsWith('firebase-')&&['incerto','enviando'].includes(state))) {
         const button=document.createElement('button'); button.type='button'; button.textContent='Continuar etapas pendentes'; button.onclick=async()=>{button.disabled=true;try{const current=await conferido();if(current.usuario.nick!==record.autor)throw new Error('Esta operação pertence a outra conta.');await flow.enviar(record);notify('Etapas pendentes concluídas.');}catch(e){notify(e.message);}finally{button.disabled=false;renderHistory();}};card.append(button);
       }
       container.append(card);
@@ -166,7 +169,11 @@
       if(!operacoes.length){notify('Não foi possível identificar a ação. Gere novamente o requerimento para revisar.');return;}
       let present;
       try{present=flow.historico().find(r=>r.codigo===codigo&&r.concluido);}catch(error){notify(error.message);return;}
-      if(present){notify('Este requerimento e suas integrações já foram concluídos.');return;}
+      if(present){
+        if(nexusPendencias(present).length)showFeedback('Requerimento já publicado',nexusAviso(present));
+        else notify('Este requerimento e suas integrações já foram concluídos.');
+        return;
+      }
       window.abrirModalRevisaoBBCode('Revisar requerimento, NEXUS e carta',codigo,async()=>{
         const informacoesCarta={comentarios:$('fc-letter-comments')?.value||'',provas:$('fc-letter-proof')?.value||''};
         window.fecharModalRevisaoBBCode();btn.disabled=true;
@@ -175,18 +182,22 @@
           notify('Enviando requerimento. Depois serão atualizados NEXUS, cartas e o registro da planilha.');
           renderHistory();
           if (!$('fc-send-status').open) $('fc-send-status').showModal();
-          await flow.enviar({codigo,topic:Number(topic),autor:current.usuario.nick,operacoes,informacoesCarta});
-          motor.complete(ids);markMP(ids);motor.salvarEstadoAtual();btn.textContent='Envio concluído';
-          notify('Requerimento, NEXUS e cartas concluídos. Registro da planilha encaminhado pelo fluxo existente.');
-          if ($('fc-send-status').open) $('fc-send-status').close();
+          const resultado = await flow.enviar({codigo,topic:Number(topic),autor:current.usuario.nick,operacoes,informacoesCarta});
           const enviouCarta = operacoes.some(a => ['rebaixamento', 'expulsao'].includes(a.tipo));
-          showFeedback('Envio concluído', enviouCarta
-            ? 'O requerimento foi publicado, o NEXUS foi atualizado e a MP foi enviada. Confira a carta na caixa de saída do fórum.'
-            : 'O requerimento foi publicado e o NEXUS foi atualizado. Confira a postagem no fórum.', [
+          const nexusFalhou = nexusPendencias(resultado).length > 0;
+          motor.complete(ids);if(enviouCarta)markMP(ids);motor.salvarEstadoAtual();
+          btn.textContent=nexusFalhou?'Enviado · conferir NEXUS':'Envio concluído';
+          notify(nexusFalhou?nexusAviso(resultado):'Requerimento, NEXUS e cartas concluídos. Registro da planilha encaminhado pelo fluxo existente.');
+          if ($('fc-send-status').open) $('fc-send-status').close();
+          showFeedback(nexusFalhou?(enviouCarta?'Requerimento e MP enviados · confira o NEXUS':'Requerimento publicado · confira o NEXUS'):'Envio concluído', nexusFalhou
+            ? nexusAviso(resultado)+(enviouCarta?' A MP também foi enviada.':'')
+            : enviouCarta
+              ? 'O requerimento foi publicado, o NEXUS foi atualizado e a MP foi enviada. Confira a carta na caixa de saída do fórum.'
+              : 'O requerimento foi publicado e o NEXUS foi atualizado. Confira a postagem no fórum.', [
               {label:'Conferir requerimento',href:forumOrigin+'/t'+Number(topic)+'-?view=newest'},
               ...(enviouCarta ? [{label:'Conferir MP enviada',href:forumOrigin+'/privmsg?folder=outbox',primary:true}] : []),
             ]);
-        }catch(error){notify(error.message);renderHistory();$('fc-send-status').showModal();btn.textContent='Consultar andamento';}
+        }catch(error){notify(error.message);renderHistory();if(!$('fc-send-status').open)$('fc-send-status').showModal();btn.textContent='Consultar andamento';}
         finally{btn.disabled=false;}
       });
       let letterFields=$('fc-letter-fields');

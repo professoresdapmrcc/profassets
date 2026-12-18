@@ -27,17 +27,16 @@ test('envia os campos esperados pelo NEXUS para saída, expulsão e rebaixamento
   assert.throws(() => fluxo.firebasePayload(action('promocao', 'PessoaD'), 'PessoaD', 'Responsavel', 'id-d'), /sem integração/);
 });
 
-test('publica no fórum antes do NEXUS e retoma a etapa pendente sem repetir a postagem', async () => {
+test('falha do NEXUS não impede requerimento, MP nem registro; envio não se repete', async () => {
   const values = new Map();
   const storage = { getItem: key => values.get(key) || null, setItem: (key, value) => values.set(key, value) };
   const events = [];
-  let falharNexus = true;
   const service = fluxo.criar({
     storage,
     postar: async () => events.push('forum'),
     firebase: async ({ route }) => {
       events.push('nexus:' + route);
-      if (falharNexus) { const error = new Error('NEXUS indisponível'); error.naoEnviado = true; throw error; }
+      const error = new Error('NEXUS indisponível'); error.naoEnviado = true; throw error;
     },
     carta: async () => events.push('carta'),
     planilha: async () => events.push('planilha'),
@@ -46,13 +45,41 @@ test('publica no fórum antes do NEXUS e retoma a etapa pendente sem repetir a p
     codigo: 'requerimento-teste', topic: 32243, autor: 'Responsavel',
     operacoes: [action('rebaixamento', 'PessoaC', { 'Novo cargo': 'Professor(a)' })],
   };
-  await assert.rejects(service.enviar(input), /NEXUS indisponível/);
-  assert.deepEqual(events, ['forum', 'nexus:rebaixamento']);
+  const resultado = await service.enviar(input);
+  assert.deepEqual(events, ['forum', 'nexus:rebaixamento', 'carta', 'planilha']);
   assert.equal(service.historico()[0].etapas.forum, 'concluido');
   assert.equal(service.historico()[0].etapas['firebase-0-0'], 'pendente');
+  assert.equal(service.historico()[0].etapas['carta-0-0'], 'concluido');
+  assert.equal(resultado.concluido, true);
+  assert.equal(resultado.nexusFalhas['firebase-0-0'].nick, 'PessoaC');
 
-  falharNexus = false;
   await service.enviar(input);
-  assert.deepEqual(events, ['forum', 'nexus:rebaixamento', 'nexus:rebaixamento', 'carta', 'planilha']);
-  assert.equal(service.historico()[0].concluido, true);
+  assert.deepEqual(events, ['forum', 'nexus:rebaixamento', 'carta', 'planilha']);
+});
+
+test('resultado incerto do NEXUS preserva aviso e permite concluir MP pendente', async () => {
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) || null, setItem: (key, value) => values.set(key, value) };
+  const events = [];
+  let falharCarta = true;
+  const service = fluxo.criar({
+    storage,
+    postar: async () => events.push('forum'),
+    firebase: async () => { events.push('nexus'); throw new Error('Resposta não recebida'); },
+    carta: async () => {
+      events.push('carta');
+      if (falharCarta) { const error = new Error('MP não enviada'); error.naoEnviado = true; throw error; }
+    },
+    planilha: async () => events.push('planilha'),
+  });
+  const input = { codigo: 'outro-requerimento', topic: 32243, autor: 'Responsavel', operacoes: [action('expulsao', 'PessoaB')] };
+  await assert.rejects(service.enviar(input), /MP não enviada/);
+  assert.deepEqual(events, ['forum', 'nexus', 'carta']);
+  assert.equal(service.historico()[0].etapas['firebase-0-0'], 'incerto');
+
+  falharCarta = false;
+  const resultado = await service.enviar(input);
+  assert.deepEqual(events, ['forum', 'nexus', 'carta', 'carta', 'planilha']);
+  assert.equal(resultado.nexusFalhas['firebase-0-0'].nick, 'PessoaB');
+  assert.equal(resultado.etapas['carta-0-0'], 'concluido');
 });
