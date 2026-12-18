@@ -163,6 +163,25 @@
     return /^conselheiro\(a\) d(?:a|as|o|os)\s+/.test(planilha) && requerimento === 'conselheiro(a)';
   }
 
+  function resolverNickForum(source, oficiais) {
+    const { nucleo, events } = source;
+    const raiz = nucleo.apelidos(events);
+    const atuais = new Set(oficiais.map(m => nucleo.chaveNick(m.nick)));
+    const porRaiz = new Map();
+    const ambiguos = new Set();
+    for (const atual of atuais) {
+      const key = raiz(atual);
+      if (porRaiz.has(key) && porRaiz.get(key) !== atual) ambiguos.add(key);
+      else porRaiz.set(key, atual);
+    }
+    return nick => {
+      const key = nucleo.chaveNick(nick);
+      if (atuais.has(key)) return key;
+      const root = raiz(key);
+      return ambiguos.has(root) ? key : porRaiz.get(root) || key;
+    };
+  }
+
   function conciliar(source, { oficiais, system, inativos, graduacao, offline, perfisIrregulares }) {
     const { nucleo, events } = source;
     const rootNick = nucleo.apelidos(events);
@@ -221,6 +240,6 @@
     };
   }
 
-  root.FiscalRequerimentos = { ler, atualizar, conciliar, licencaAtiva, fimUltimaLicenca, diasOfflineAposLicenca };
-  if (typeof module === 'object' && module.exports) module.exports = { conciliar, fimUltimaLicenca, diasOfflineAposLicenca };
+  root.FiscalRequerimentos = { ler, atualizar, conciliar, licencaAtiva, fimUltimaLicenca, diasOfflineAposLicenca, resolverNickForum };
+  if (typeof module === 'object' && module.exports) module.exports = { conciliar, fimUltimaLicenca, diasOfflineAposLicenca, resolverNickForum };
 })(typeof window === 'undefined' ? globalThis : window);

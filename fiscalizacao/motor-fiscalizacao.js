@@ -1103,27 +1103,6 @@ async function iniciarVerificacao(modo) {
     const textoForumCoordenadores = document.getElementById('lista-forum-coordenadores').value;
     const textoForumGraduadores = document.getElementById('lista-forum-graduadores').value;
 
-    const nicksPorSubforum = {
-        professores: new Set(extrairNicksDoSubforum(textoForumProfessores).map(normalizarNick)),
-        coordenadores: new Set(extrairNicksDoSubforum(textoForumCoordenadores).map(normalizarNick)),
-        graduadores: new Set(extrairNicksDoSubforum(textoForumGraduadores).map(normalizarNick))
-    };
-
-    const obterSubforunsDoMembro = (nick) => {
-        const nickLower = normalizarNick(nick);
-        const subforuns = [];
-        if (nicksPorSubforum.professores.has(nickLower)) {
-            subforuns.push('professores');
-        }
-        if (nicksPorSubforum.coordenadores.has(nickLower)) {
-            subforuns.push('coordenadores');
-        }
-        if (nicksPorSubforum.graduadores.has(nickLower)) {
-            subforuns.push('graduadores');
-        }
-        return subforuns;
-    };
-
     alternarCarregamento(true);
 
     const nicksSystem = extrairNicksDaListagemMembros(textoSystem);
@@ -1149,6 +1128,18 @@ async function iniciarVerificacao(modo) {
         const graduacaoFinal = [];
 
         const mapaMembrosOficiais = new Map();
+        const oficiaisParaAlias = linhas
+            .map(linha => ({ nick: String(linha[1] || '').trim(), cargo: String(linha[0] || '').toLowerCase() }))
+            .filter(m => m.nick && !m.cargo.includes('consultor') && !m.cargo.includes('honrosa'));
+        const resolverNick = window.FiscalRequerimentos.resolverNickForum(requerimentos, oficiaisParaAlias);
+        const nicksPorSubforum = {
+            professores: new Set(extrairNicksDoSubforum(textoForumProfessores).map(resolverNick)),
+            coordenadores: new Set(extrairNicksDoSubforum(textoForumCoordenadores).map(resolverNick)),
+            graduadores: new Set(extrairNicksDoSubforum(textoForumGraduadores).map(resolverNick))
+        };
+        const obterSubforunsDoMembro = nick => Object.entries(nicksPorSubforum)
+            .filter(([, nicks]) => nicks.has(resolverNick(nick)))
+            .map(([nome]) => nome);
 
         linhas.forEach(linha => {
             const nick = linha[1] ? linha[1].trim() : '';
@@ -1205,7 +1196,7 @@ async function iniciarVerificacao(modo) {
             coordenadores: textoForumCoordenadores,
             graduadores: textoForumGraduadores
         };
-        const removerDoForum = extrairNicksExtrasForum(dadosSubforuns, mapaMembrosOficiais);
+        const removerDoForum = extrairNicksExtrasForum(dadosSubforuns, mapaMembrosOficiais, resolverNick);
 
         const retirarDosGrupos = await verificarMembrosGruposHabbo(mapaMembrosOficiais, nicksAtivos, prioridadeDireto);
 
@@ -1267,9 +1258,10 @@ async function iniciarVerificacao(modo) {
 
 window.iniciarVerificacao = iniciarVerificacao;
 
-function extrairNicksExtrasForum(dadosSubforuns, mapaMembrosOficiais) {
+function extrairNicksExtrasForum(dadosSubforuns, mapaMembrosOficiais, resolverNick = normalizarNick) {
 
     const nickMap = new Map();
+    const oficiaisPorNickAtual = new Map([...mapaMembrosOficiais.values()].map(m => [resolverNick(m.nick), m]));
 
     const obterNivelCargo = (cargo) => {
         if (!cargo) return 0;
@@ -1290,7 +1282,7 @@ function extrairNicksExtrasForum(dadosSubforuns, mapaMembrosOficiais) {
                     if (CONTAS_FORUM_IGNORADAS.has(normalizarNick(nick))) return;
 
                     const nickLower = normalizarNick(nick);
-                    const dadosOficiais = mapaMembrosOficiais.get(nickLower);
+                    const dadosOficiais = mapaMembrosOficiais.get(nickLower) || oficiaisPorNickAtual.get(resolverNick(nick));
 
                     let temPermissao = false;
 
