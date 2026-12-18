@@ -2789,10 +2789,10 @@ function criarCardMembro(m, idx, tipo) {
     `);
 
     return `
-    <div id="card-${tipo}-${idx}" data-aguardando="${tipo === 'perfil-irregular' && m.situacao === 'aguardando'}" class="card-standard group relative rounded-2xl overflow-hidden p-6 animate-fade-in transition-opacity" style="animation-delay: ${idx * 0.05}s">
-        <div class="flex flex-col md:flex-row gap-6 items-center md:items-start">
-            <div class="relative shrink-0 flex flex-col items-center gap-4">
-                <div class="w-20 h-20 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 flex items-center justify-center overflow-hidden transition-all group-hover:border-primary/30 avatar-glow relative">
+    <li id="card-${tipo}-${idx}" data-aguardando="${tipo === 'perfil-irregular' && m.situacao === 'aguardando'}" class="fc-member-card card-standard group relative rounded-2xl overflow-hidden p-6 animate-fade-in transition-opacity" style="animation-delay: ${idx * 0.05}s">
+        <div class="fc-member-layout flex flex-col md:flex-row gap-6 items-center md:items-start">
+            <div class="fc-member-avatar-column relative shrink-0 flex flex-col items-center gap-4">
+                <div class="fc-member-avatar w-20 h-20 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 flex items-center justify-center overflow-hidden transition-all group-hover:border-primary/30 avatar-glow relative">
                     <img src="${urlAvatar}" alt="${m.nick}" class="object-contain -mt-2 drop-shadow-lg transition-transform group-hover:scale-110 duration-500">
                 </div>
                 <button type="button" data-action="desconsiderar" aria-label="Desconsiderar membro" onclick="desconsiderarMembro(this, '${tipo}', ${idx})"
@@ -2802,8 +2802,8 @@ function criarCardMembro(m, idx, tipo) {
                 </button>
             </div>
 
-            <div class="flex-grow text-center md:text-left w-full">
-                <div class="flex flex-col md:flex-row justify-between items-center gap-4 mb-4">
+            <div class="fc-member-main flex-grow text-center md:text-left w-full">
+                <div class="fc-member-heading flex flex-col md:flex-row justify-between items-center gap-4 mb-4">
                     <div class="flex flex-wrap items-center gap-3">
                         <h4 class="font-bold text-2xl text-slate-800 dark:text-white tracking-tight">${m.nick}</h4>
                         ${badgeAdmin}
@@ -2817,7 +2817,7 @@ function criarCardMembro(m, idx, tipo) {
                 ${contentHtml}
             </div>
         </div>
-    </div>`;
+    </li>`;
 }
 
 function alternarCarregamento(ativo) {
