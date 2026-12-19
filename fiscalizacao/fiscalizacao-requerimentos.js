@@ -237,7 +237,6 @@
     for (const list of byRoot.values()) list.sort((a, b) => a.dia - b.dia || String(a.post).localeCompare(String(b.post), undefined, { numeric: true }));
     const systemByRoot = new Map();
     for (const nick of system) systemByRoot.set(key(nick), nick);
-    const licenses = nucleo.licencasDe(events, rootNick);
     const blocked = new Set();
     const aliases = new Set();
     const reviews = [];
@@ -251,10 +250,14 @@
       const history = byRoot.get(k) || [];
       const movements = history.filter(e => (e.grupo === 'entrada' || e.grupo === 'saida') && e.situacao === 'conta');
       const lastMovement = movements.at(-1);
-      const transfer = history.filter(e => e.tipo === 'transferencia' && e.nickAntigo && e.nickNovo).at(-1);
+      // Uma nova entrada inicia outra passagem pela companhia. Cargo, licença e
+      // transferência da passagem anterior não descrevem o membro atual.
+      const currentHistory = lastMovement?.grupo === 'entrada'
+        ? history.slice(history.indexOf(lastMovement)) : history;
+      const transfer = currentHistory.filter(e => e.tipo === 'transferencia' && e.nickAntigo && e.nickNovo).at(-1);
       const systemNick = systemByRoot.get(k);
-      const cargoChange = history.filter(e => e.tipo === 'mudanca' && e.cargoNovo).at(-1);
-      const license = (licenses.get(k)?.intervalos || []).at(-1);
+      const cargoChange = currentHistory.filter(e => e.tipo === 'mudanca' && e.cargoNovo).at(-1);
+      const license = (nucleo.licencasDe(currentHistory, rootNick).get(k)?.intervalos || []).at(-1);
       const oldNick = transfer && nucleo.chaveNick(member.nick) === nucleo.chaveNick(transfer.nickAntigo);
 
       if (oldNick) {

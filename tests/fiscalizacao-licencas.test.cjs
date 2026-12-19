@@ -38,3 +38,16 @@ const entradaRevel = { tipo: 'entrada', grupo: 'entrada', nick: '!Revel', chave:
 assert.equal(entradaRecente(source([entradaRevel]), '!Revel')?.url, entradaRevel.url, 'entrada recente bloqueia sugestão de retirada dos grupos');
 assert.equal(entradaRecente(source([{ ...entradaRevel, dia: today - 9 }]), '!Revel'), null, 'entrada antiga não mantém proteção indefinida');
 assert.equal(entradaRecente(source([entradaRevel, { ...entradaRevel, tipo: 'saida', grupo: 'saida', dia: today, post: '202' }]), '!Revel'), null, 'saída posterior encerra a proteção');
+
+const badKharma = 'BadKharma';
+const badKey = nucleo.chaveNick(badKharma);
+const oldPromotion = { tipo: 'mudanca', grupo: 'cargo', nick: badKharma, chave: badKey, cargoNovo: 'Coordenador(a)', dia: today - 76, post: '301' };
+const oldLicense = { ...license, nick: badKharma, chave: badKey, dia: today - 73, dias: 90, post: '302' };
+const oldExit = { tipo: 'saida', grupo: 'saida', nick: badKharma, chave: badKey, dia: today - 70, post: '303', situacao: 'conta' };
+const newEntry = { tipo: 'entrada', grupo: 'entrada', nick: badKharma, chave: badKey, dia: today - 1, post: '304', situacao: 'conta' };
+const badLists = { ...lists, oficiais: [{ nick: badKharma, cargo: 'Professor(a)' }], system: [badKharma], offline: [{ nick: badKharma, cargo: 'Professor(a)', dias: 8 }] };
+result = conciliar(source([oldPromotion, oldLicense, oldExit, newEntry]), badLists);
+assert.equal(result.reviews.length, 0, 'nova entrada encerra cargo e licença da carreira anterior');
+assert.equal(result.offline.length, 1, 'licença da carreira anterior não bloqueia a análise atual');
+result = conciliar(source([oldPromotion, oldExit, newEntry, { ...oldPromotion, dia: today, post: '305' }]), badLists);
+assert.ok(result.reviews.some(r => r.motivo.startsWith('Cargo divergente')), 'mudança posterior à nova entrada ainda é conferida');
