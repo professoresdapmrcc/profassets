@@ -1,6 +1,7 @@
 (function (root) {
   'use strict';
   const TOPICO = 32243;
+  const BACKUP_URL = 'https://script.google.com/macros/s/AKfycbzzEUQN5twPDbTAbUQA27ysVi-PAwbgoQe1w8BQwY2f8_jzlhI2NPvYpETkYgfe5qdl/exec';
   let promise;
   let data;
   const $ = id => typeof document === 'undefined' ? null : document.getElementById(id);
@@ -46,7 +47,7 @@
     const download = $('fc-download-requirements');
     if (download) download.disabled = !data.events.length;
     const range = $('fc-requirements-range');
-    if (range) range.textContent = `Período consultado: ${data.range}. ${data.scanned} mensagens examinadas.${data.partial ? ` Dados disponíveis desde ${data.firstAvailable || 'data incerta'}; confira os anteriores manualmente.` : ''}`;
+    if (range) range.textContent = `Tópico consultado: ${data.range}. ${data.scanned} mensagens examinadas. ${data.backupNote}${data.partial ? ` O tópico só forneceu dados desde ${data.firstAvailable || 'data incerta'}; confira a cobertura anterior.` : ''}`;
     const select = $('fc-requirements-type');
     if (select) {
       select.replaceChildren(new Option('Todos os tipos', ''));
@@ -79,37 +80,95 @@
     return nucleo.dia(date.getFullYear(), date.getMonth(), date.getDate());
   }
 
+  async function lerBackup() {
+    const response = await fetch(`${BACKUP_URL}?action=GET_REQUIREMENTS`, { cache: 'no-store' });
+    if (!response.ok) throw new Error('A planilha não respondeu.');
+    const payload = await response.json();
+    if (!payload.success || !Array.isArray(payload.eventos)) throw new Error(payload.message || 'A ação GET_REQUIREMENTS ainda não está publicada.');
+    return payload.eventos.filter(event => event && typeof event.id === 'string' && Number.isInteger(event.dia));
+  }
+
+  async function salvarBackup(eventos, anteriores) {
+    const pendentes = eventos.filter(event => Number.isInteger(event.dia)
+      && JSON.stringify(anteriores.get(event.id)) !== JSON.stringify(event));
+    for (let i = 0; i < pendentes.length; i += 100) {
+      const lote = pendentes.slice(i, i + 100).map(event => ({
+        id: event.id, post: String(event.post), dia: event.dia, tipo: event.tipo, json: JSON.stringify(event)
+      }));
+      await fetch(BACKUP_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ action: 'SAVE_REQUIREMENTS', eventos: lote }) });
+    }
+    if (pendentes.length) {
+      const confirmados = new Map((await lerBackup()).map(event => [event.id, event]));
+      const faltando = pendentes.find(event => JSON.stringify(confirmados.get(event.id)) !== JSON.stringify(event));
+      if (faltando) throw new Error('A planilha não confirmou todos os requerimentos.');
+    }
+    return pendentes.length;
+  }
+
   async function ler() {
     if (data) return data;
     if (promise) return promise;
-    status('Abrindo o tópico e localizando os meses recentes…', 'loading');
+    status('Lendo o histórico salvo de requerimentos…', 'loading');
     promise = (async () => {
       const source = root.ContabilidadeRequerimentos;
       if (!source) throw new Error('Leitor de requerimentos indisponível.');
+      let historico = [];
+      let falhaBackup = '';
+      try { historico = await lerBackup(); }
+      catch (error) { falhaBackup = error.message; }
       const today = new Date();
       const first = new Date(today.getFullYear(), today.getMonth() - 2, 1);
       const start = localDay(source.nucleo, first);
       const end = localDay(source.nucleo, today);
+      status('Histórico consultado. Lendo o tópico dos meses recentes…', 'loading');
       source.forum.esquecer();
-      const result = await source.forum.mensagensEntre(TOPICO, start, end, progress => {
-        status(progress.fase === 'busca'
-          ? `Localizando o período no tópico: ${progress.consultadas} página${progress.consultadas === 1 ? '' : 's'} consultada${progress.consultadas === 1 ? '' : 's'}…`
-          : `Lendo páginas do tópico: ${progress.lidas} página${progress.lidas === 1 ? '' : 's'} carregada${progress.lidas === 1 ? '' : 's'}…`, 'loading');
-      });
-      if (!result.mensagens.length) throw new Error('Nenhuma mensagem foi lida do tópico 32243.');
-      const events = result.mensagens.flatMap(message => source.nucleo.eventosDaMensagem(message));
+      let falhaTopico = '';
+      let result;
+      try {
+        result = await source.forum.mensagensEntre(TOPICO, start, end, progress => {
+          status(progress.fase === 'busca'
+            ? `Localizando o período no tópico: ${progress.consultadas} página${progress.consultadas === 1 ? '' : 's'} consultada${progress.consultadas === 1 ? '' : 's'}…`
+            : `Lendo páginas do tópico: ${progress.lidas} página${progress.lidas === 1 ? '' : 's'} carregada${progress.lidas === 1 ? '' : 's'}…`, 'loading');
+        });
+      } catch (error) {
+        falhaTopico = error.message;
+        result = { mensagens: [], inicioTopico: null, semData: 0 };
+      }
+      if (!result.mensagens.length && !historico.length) throw new Error(falhaTopico || 'Nenhuma mensagem foi lida do tópico 32243.');
+      const recentes = result.mensagens.flatMap(message => source.nucleo.eventosDaMensagem(message));
+      const recentesBrutos = recentes.map(event => JSON.parse(JSON.stringify(event)));
+      const anteriores = new Map(historico.map(event => [event.id, event]));
+      const todos = new Map(anteriores);
+      recentes.forEach(event => todos.set(event.id, event));
+      const events = [...todos.values()];
       source.nucleo.marcarCancelamentos(events);
       source.nucleo.movimentos(events);
+      let novos = 0;
+      if (!falhaBackup) {
+        status('Conferindo a gravação dos novos requerimentos na planilha…', 'loading');
+        try { novos = await salvarBackup(recentesBrutos, anteriores); }
+        catch (error) { falhaBackup = error.message; }
+      }
+      const diasPreservados = [...historico, ...recentesBrutos].filter(event => Number.isInteger(event.dia)).map(event => event.dia);
+      const cobertura = diasPreservados.length ? source.nucleo.fmtDia(diasPreservados.reduce((menor, dia) => Math.min(menor, dia), Infinity)) : 'data incerta';
+      const backupNote = falhaBackup
+        ? `Backup não confirmado (${falhaBackup}). Confira licenças antigas antes de qualquer medida.`
+        : `${historico.length + recentesBrutos.filter(event => Number.isInteger(event.dia) && !anteriores.has(event.id)).length} eventos preservados na planilha desde ${cobertura}; ${novos} novo${novos === 1 ? '' : 's'} ou atualizado${novos === 1 ? '' : 's'} nesta leitura.`;
+      const topicNote = falhaTopico ? ` Tópico indisponível (${falhaTopico}); dados recentes podem estar ausentes.` : '';
       data = {
         nucleo: source.nucleo,
         events: events.filter(e => e.chave && e.dia != null && e.dia <= end && !e.cancelado && !e.riscado && e.situacao !== 'repetido'),
         scanned: result.mensagens.length,
         range: `${source.nucleo.fmtDia(start)} a ${source.nucleo.fmtDia(end)}`,
-        partial: result.inicioTopico == null || result.inicioTopico > start || result.semData > 0,
+        backupNote: backupNote + topicNote,
+        backupConfirmed: !falhaBackup,
+        topicAvailable: !falhaTopico && result.mensagens.length > 0,
+        partial: Boolean(falhaTopico) || result.inicioTopico == null || result.inicioTopico > start || result.semData > 0,
         firstAvailable: result.inicioTopico == null ? '' : source.nucleo.fmtDia(result.inicioTopico)
       };
       publish();
-      status(`${data.scanned} mensage${data.scanned === 1 ? 'm examinada' : 'ns examinadas'} · ${data.events.length} requerimento${data.events.length === 1 ? '' : 's'} encontrado${data.events.length === 1 ? '' : 's'}${data.partial ? ` · dados desde ${data.firstAvailable || 'data incerta'}` : ''}.`, data.partial ? 'partial' : 'ready');
+      status(`${data.scanned} mensage${data.scanned === 1 ? 'm examinada' : 'ns examinadas'} · ${data.events.length} requerimento${data.events.length === 1 ? '' : 's'} encontrado${data.events.length === 1 ? '' : 's'}. ${data.backupNote}`, falhaBackup || data.partial ? 'partial' : 'ready');
       return data;
     })().catch(error => {
       promise = null;
@@ -127,10 +186,20 @@
     return ler();
   }
 
-  function licencaAtiva(source, nick) {
+  function passagemAtual(source, nick) {
     const { nucleo, events } = source;
     const raiz = nucleo.apelidos(events);
     const key = raiz(nucleo.chaveNick(nick));
+    const history = events.filter(event => event.chave && raiz(event.chave) === key)
+      .sort((a, b) => a.dia - b.dia || Number(a.post || 0) - Number(b.post || 0));
+    const movements = history.filter(event => (event.grupo === 'entrada' || event.grupo === 'saida') && event.situacao === 'conta');
+    const lastMovement = movements.at(-1);
+    return { key, raiz, events: lastMovement?.grupo === 'entrada' ? history.slice(history.indexOf(lastMovement)) : history };
+  }
+
+  function licencaAtiva(source, nick) {
+    const { nucleo } = source;
+    const { key, raiz, events } = passagemAtual(source, nick);
     const related = events.filter(e => e.grupo === 'licenca' && raiz(e.chave) === key);
     if (!related.length) return null;
     const intervals = nucleo.licencasDe(events, raiz).get(key)?.intervalos || [];
@@ -139,9 +208,8 @@
   }
 
   function fimUltimaLicenca(source, nick) {
-    const { nucleo, events } = source;
-    const raiz = nucleo.apelidos(events);
-    const key = raiz(nucleo.chaveNick(nick));
+    const { nucleo } = source;
+    const { key, raiz, events } = passagemAtual(source, nick);
     const intervalos = nucleo.licencasDe(events, raiz).get(key)?.intervalos || [];
     const ultima = intervalos.at(-1);
     return ultima && !ultima.semInicio && Number.isInteger(ultima.fim) ? ultima.fim : null;
@@ -245,6 +313,10 @@
       reviews.push({ nick: member.nick, cargo: member.cargo, motivo: message, url: event?.url || '' });
     };
 
+    if (source.backupConfirmed === false || source.topicAvailable === false) {
+      for (const member of offline) review(member, 'Histórico de licenças incompleto: backup ou tópico indisponível. Confira os requerimentos antes de contar os dias offline.', null);
+    }
+
     for (const member of oficiais) {
       const k = key(member.nick);
       const history = byRoot.get(k) || [];
@@ -285,5 +357,5 @@
   }
 
   root.FiscalRequerimentos = { ler, atualizar, conciliar, licencaAtiva, fimUltimaLicenca, diasOfflineAposLicenca, resolverNickForum, classificarTransferenciasForum, entradaRecente };
-  if (typeof module === 'object' && module.exports) module.exports = { conciliar, fimUltimaLicenca, diasOfflineAposLicenca, resolverNickForum, classificarTransferenciasForum, entradaRecente };
+  if (typeof module === 'object' && module.exports) module.exports = { conciliar, licencaAtiva, fimUltimaLicenca, diasOfflineAposLicenca, resolverNickForum, classificarTransferenciasForum, entradaRecente };
 })(typeof window === 'undefined' ? globalThis : window);

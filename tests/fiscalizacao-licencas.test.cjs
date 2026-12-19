@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const context = { window: {} };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'contabilidade-requerimentos.js'), 'utf8'), context);
 const nucleo = context.window.ContabilidadeRequerimentos.nucleo;
-const { conciliar, fimUltimaLicenca, diasOfflineAposLicenca, entradaRecente } = require('../fiscalizacao/fiscalizacao-requerimentos.js');
+const { conciliar, licencaAtiva, fimUltimaLicenca, diasOfflineAposLicenca, entradaRecente } = require('../fiscalizacao/fiscalizacao-requerimentos.js');
 const now = new Date();
 const today = nucleo.dia(now.getFullYear(), now.getMonth(), now.getDate());
 const nick = 'Membro.Teste';
@@ -49,5 +49,11 @@ const badLists = { ...lists, oficiais: [{ nick: badKharma, cargo: 'Professor(a)'
 result = conciliar(source([oldPromotion, oldLicense, oldExit, newEntry]), badLists);
 assert.equal(result.reviews.length, 0, 'nova entrada encerra cargo e licença da carreira anterior');
 assert.equal(result.offline.length, 1, 'licença da carreira anterior não bloqueia a análise atual');
+assert.equal(licencaAtiva(source([oldPromotion, oldLicense, oldExit, newEntry]), badKharma), null, 'licença da carreira anterior não marca a pessoa como licenciada agora');
+assert.equal(fimUltimaLicenca(source([oldPromotion, oldLicense, oldExit, newEntry]), badKharma), null, 'fim da licença antiga não altera os dias offline da nova carreira');
 result = conciliar(source([oldPromotion, oldExit, newEntry, { ...oldPromotion, dia: today, post: '305' }]), badLists);
 assert.ok(result.reviews.some(r => r.motivo.startsWith('Cargo divergente')), 'mudança posterior à nova entrada ainda é conferida');
+
+result = conciliar({ ...source([]), backupConfirmed: false, topicAvailable: true }, lists);
+assert.equal(result.offline.length, 0, 'sem backup confirmado os dias offline exigem revisão manual');
+assert.ok(result.reviews.some(r => r.motivo.includes('Histórico de licenças incompleto')));
