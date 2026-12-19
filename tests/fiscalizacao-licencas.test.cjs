@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const context = { window: {} };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'contabilidade-requerimentos.js'), 'utf8'), context);
 const nucleo = context.window.ContabilidadeRequerimentos.nucleo;
-const { conciliar, fimUltimaLicenca, diasOfflineAposLicenca } = require('../fiscalizacao/fiscalizacao-requerimentos.js');
+const { conciliar, fimUltimaLicenca, diasOfflineAposLicenca, entradaRecente } = require('../fiscalizacao/fiscalizacao-requerimentos.js');
 const now = new Date();
 const today = nucleo.dia(now.getFullYear(), now.getMonth(), now.getDate());
 const nick = 'Membro.Teste';
@@ -33,3 +33,8 @@ result = conciliar(source([cargoChange]), { ...lists, oficiais: [{ nick, cargo: 
 assert.ok(result.reviews.some(r => r.motivo.startsWith('Cargo divergente')), 'cargos realmente distintos continuam em revisão');
 
 console.log('Fiscalização de licenças e cargos: OK');
+
+const entradaRevel = { tipo: 'entrada', grupo: 'entrada', nick: '!Revel', chave: nucleo.chaveNick('!Revel'), dia: today - 1, post: '201', situacao: 'conta', url: 'https://www.policiarcc.com/viewtopic?p=201#201' };
+assert.equal(entradaRecente(source([entradaRevel]), '!Revel')?.url, entradaRevel.url, 'entrada recente bloqueia sugestão de retirada dos grupos');
+assert.equal(entradaRecente(source([{ ...entradaRevel, dia: today - 9 }]), '!Revel'), null, 'entrada antiga não mantém proteção indefinida');
+assert.equal(entradaRecente(source([entradaRevel, { ...entradaRevel, tipo: 'saida', grupo: 'saida', dia: today, post: '202' }]), '!Revel'), null, 'saída posterior encerra a proteção');

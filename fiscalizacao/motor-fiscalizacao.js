@@ -1246,8 +1246,24 @@ async function iniciarVerificacao(modo) {
                 url: event.url || ''
             }))];
         const aliases = conferencia.aliases;
+        const entradasEmRevisao = new Set();
+        const protegerEntradaRecente = membro => {
+            const entrada = window.FiscalRequerimentos.entradaRecente(requerimentos, membro.nick);
+            if (!entrada) return true;
+            const chave = normalizarNick(membro.nick);
+            if (!entradasEmRevisao.has(chave)) {
+                entradasEmRevisao.add(chave);
+                errosVerificacao.push({
+                    nick: membro.nick,
+                    cargo: membro.cargo || '',
+                    motivo: `Entrada registrada em ${requerimentos.nucleo.fmtDia(entrada.dia)}. A listagem ainda não mostra este membro; confira a atualização antes de retirar o acesso ao fórum ou ao grupo do Habbo.`,
+                    url: entrada.url || ''
+                });
+            }
+            return false;
+        };
         const removerDoForumConferido = removerDoForum
-            .filter(m => !aliases.has(normalizarNick(m.nick)) && !transferenciasIncertas.has(normalizarNick(m.nick)))
+            .filter(m => !aliases.has(normalizarNick(m.nick)) && !transferenciasIncertas.has(normalizarNick(m.nick)) && protegerEntradaRecente(m))
             .map(m => {
                 const transferencia = transferenciasForum.find(item => item.situacao === 'outra'
                     && normalizarNick(item.event.nickAntigo) === normalizarNick(m.nick));
@@ -1255,7 +1271,7 @@ async function iniciarVerificacao(modo) {
                     status: `Outra conta do Habbo: ${transferencia.event.nickAntigo} → ${transferencia.event.nickNovo}. Confira o acesso antigo antes de remover.`,
                     requerimento: transferencia.event.url || '' } : m;
             });
-        retirarDosGrupos.retirar = retirarDosGrupos.retirar.filter(m => !aliases.has(normalizarNick(m.nick)));
+        retirarDosGrupos.retirar = retirarDosGrupos.retirar.filter(m => !aliases.has(normalizarNick(m.nick)) && protegerEntradaRecente(m));
 
         const enriquecerComDadosHabbo = (lista) => {
             lista.forEach(m => {
@@ -3148,7 +3164,7 @@ function abrirModal(tipo) {
                                 ${g.tipoAcao && g.tipoAcao !== 'saida' ? `
                                 <button class="btn ${todosMedalFeitos ? 'bg-green-600' : 'bg-indigo-600 hover:bg-indigo-700'} text-white flex-1 py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/20"
                                     ${todosMedalFeitos ? 'disabled' : ''}
-                                    onclick="postarMedalha(this, '${nicks}', '${g.tipoAcao}', '${g.motivoMedalha}', '${g.cargoOriginal}', '${idsMedal},${idsReq}')">
+                                    onclick="postarMedalha(this, '${nicks}', '${g.tipoAcao}', '${g.motivoMedalha}', '${g.cargoOriginal}', '${idsMedal}')">
                                     <i class="fa-solid ${todosMedalFeitos ? 'fa-check' : 'fa-medal'}"></i> ${todosMedalFeitos ? 'Medalhas Postadas' : 'Postar Medalhas'}
                                 </button>
                                 <button class="btn ${todasMPsFeitas ? 'bg-green-600' : 'bg-amber-500 hover:bg-amber-600'} text-white flex-1 py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
@@ -3544,7 +3560,12 @@ window.enviarMP = async function () {
     const tipo = mpTipo.value;
     const motivo = mpMotivo.value || "Infração";
     const consideracoes = mpConsideracoes.value || "Fundamento";
-    const linkProva = mpProva.value || "#";
+    const linkProva = mpProva.value.trim();
+    if (tipo !== 'aviso-perfil' && !/^https?:\/\/\S+$/i.test(linkProva)) {
+        showToast('Cole o link público do print da prova antes de enviar a MP.', 'error');
+        mpProva.focus();
+        return;
+    }
     let template = tipo === 'aviso-perfil'
         ? TEMPLATE_MP_AVISO_PERFIL
         : tipo === 'expulsao' ? TEMPLATE_MP_EXPULSAO : TEMPLATE_MP_REBAIXAMENTO;
@@ -3570,6 +3591,7 @@ window.enviarMP = async function () {
             throw error;
         }
         await window.FiscalizacaoEnviarMP({ nick, assunto, mensagem });
+            window.FiscalizacaoMPEnviada?.(nick);
             botaoEnviarMP.removeAttribute('aria-busy');
             botaoEnviarMP.innerHTML = '<i class="fa-solid fa-check"></i> Enviado com Sucesso!';
             botaoEnviarMP.classList.remove('bg-amber-500', 'hover:bg-amber-600');

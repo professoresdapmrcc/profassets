@@ -33,3 +33,9 @@ for (const item of cases) {
   if (item.cargoNovo) assert.equal(actual.cargoNovo, item.cargoNovo);
 }
 console.log('BBCode renderizado do NexusRequest: OK');
+
+const revelHtml = `<div id="card"><table><tr><td><i class="ph-fill ph-user-plus"></i> <b>ENTRADA DE MEMBROS</b><br><i class="ph ph-user"></i> !Revel <i class="ph ph-calendar-blank"></i> 18 Dez 2026</td></tr></table></div>`;
+const revelDocument = new JSDOM(revelHtml).window.document;
+const revelLines = dom.linhasDoElemento(revelDocument.getElementById('card'));
+const revelEvents = nucleo.eventosDaMensagem({ id: 'revel', dia: nucleo.dia(2026, 11, 18), linhas: revelLines, citacoes: [], riscados: [] });
+assert.ok(revelEvents.some(event => event.nick === '!Revel' && event.tipo === 'entrada'), `Entrada de !Revel não reconhecida: ${JSON.stringify(revelLines)}`);

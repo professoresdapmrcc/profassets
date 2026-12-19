@@ -1739,6 +1739,8 @@ div[id^="acoes-"] .btn {
 #painel-modal-mp { max-width: 520px; }
 #painel-verificacao-postagem { max-width: 440px; }
 #painel-revisao-bbcode { max-width: 680px; }
+#painel-revisao-bbcode { max-height: 90vh; display: flex; flex-direction: column; }
+#painel-revisao-bbcode > div:nth-child(2) { min-height: 0; overflow-y: auto; }
 #painel-modal-verificador { max-width: 450px; }
 #painel-aviso-inicial { max-width: 880px; max-height: 90vh; display: flex; flex-direction: column; }
 #modal-confirmacao .max-w-sm { max-width: 390px; padding: 26px; text-align: center; }
@@ -1836,6 +1838,17 @@ div[id^="acoes-"] .btn {
   font-size: 0.74rem;
   font-weight: 700;
   color: var(--fc-text-secondary);
+}
+
+
+.fc-letter-proof-help {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
+  border-left: 3px solid var(--fc-brand-bright);
+  border-radius: 8px;
+  background: var(--fc-brand-soft);
+  color: var(--fc-text-secondary);
+  font-size: 0.77rem;
 }
 
 /* Modal verificador */
@@ -2299,6 +2312,7 @@ div[id^="acoes-"] .btn {
   background: var(--fc-emerald);
 }
 
+.fc-history-card li[data-state="pendente"],
 .fc-history-card li[data-state="incerto"] {
   color: var(--fc-amber);
   font-weight: 600;

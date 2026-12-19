@@ -57,7 +57,7 @@
         record.erro = error.message; salvar(rows); throw error;
       }
     }
-    async function enviar({ codigo, autor, topic, operacoes, informacoesCarta = {} }) {
+    async function enviar({ codigo, autor, topic, operacoes, informacoesCarta = {}, ids = '' }) {
       if (busy) throw new Error('Aguarde o envio em andamento.');
       if (!autor || !codigo || !operacoes?.length || operacoes.some(a => !a.nicks?.length)) throw new Error('Não foi possível identificar todos os membros e ações. Reabra a revisão.');
       for (const action of operacoes) for (const nick of action.nicks) firebasePayload(action, nick, autor, 'validar');
@@ -66,7 +66,7 @@
         const rows = ler();
         let record = rows.find(item => item.codigo === codigo && item.autor === autor && item.topic === topic);
         if (!record) {
-          record = { id: root.crypto.randomUUID(), criadoEm: new Date().toISOString(), codigo, autor, topic, operacoes, informacoesCarta, etapas: {} };
+          record = { id: root.crypto.randomUUID(), criadoEm: new Date().toISOString(), codigo, autor, topic, operacoes, informacoesCarta, ids, etapas: {} };
           rows.unshift(record); salvar(rows);
         }
         await etapa(rows, record, 'forum', () => postar(topic, codigo));
@@ -85,7 +85,16 @@
               }
             }
             if (['rebaixamento', 'expulsao'].includes(action.tipo)) {
-              await etapa(rows, record, 'carta-' + suffix, () => carta(nick, action.tipo, action.campos.Motivo, record.informacoesCarta));
+              const cartaKey = 'carta-' + suffix;
+              if (!record.cartaFalhas?.[cartaKey]) {
+                try {
+                  await etapa(rows, record, cartaKey, () => carta(nick, action.tipo, action.campos.Motivo, record.informacoesCarta));
+                } catch (error) {
+                  record.cartaFalhas ||= {};
+                  record.cartaFalhas[cartaKey] = { nick, motivo: error.message };
+                  salvar(rows);
+                }
+              }
             }
           }
         }
@@ -95,7 +104,23 @@
         return record;
       } finally { busy = false; }
     }
-    return { enviar, historico: ler };
+    function marcarCartaManual(nick, autor) {
+      const rows = ler();
+      const keyNick = normalize(nick);
+      for (const record of rows) {
+        if (record.autor !== autor || !record.cartaFalhas) continue;
+        for (const [key, falha] of Object.entries(record.cartaFalhas)) {
+          if (normalize(falha.nick) !== keyNick) continue;
+          record.etapas[key] = 'concluido';
+          delete record.cartaFalhas[key];
+          if (!Object.keys(record.cartaFalhas).length) delete record.cartaFalhas;
+          salvar(rows);
+          return true;
+        }
+      }
+      return false;
+    }
+    return { enviar, historico: ler, marcarCartaManual };
   }
   const api = { registrar, acoes, cofre, firebasePayload, criar };
   if (typeof module === 'object' && module.exports) module.exports = api;

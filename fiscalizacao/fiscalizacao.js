@@ -31,7 +31,7 @@
     if(name==='results')$('fc-results').scrollIntoView({block:'start',behavior:'smooth'});
   }
   document.querySelectorAll('[data-fc-view]').forEach(button => button.addEventListener('click', () => view(button.dataset.fcView)));
-  $('fc-close-status').onclick=()=>$('fc-send-status').close();
+  $('fc-close-status').onclick=()=>{$('fc-send-status').close();envioAtual='';};
   let theme = 'light';
   try { theme = localStorage.getItem('PROF_FISCAL_THEME_V2') || 'light'; } catch { /* preference is optional */ }
   function setTheme(value) { document.documentElement.dataset.theme = value; document.documentElement.classList.toggle('dark', value === 'dark'); }
@@ -80,7 +80,12 @@
       if (!posted.ok) throw new Error('O fórum não confirmou o envio (' + posted.status + ').');
       const resultUrl=new URL(posted.url);
       if(resultUrl.pathname.startsWith('/login'))throw new Error('A sessão do fórum expirou durante o envio. Confira o destino.');
-      if((resultUrl.pathname==='/post'||(resultUrl.pathname==='/privmsg'&&resultUrl.searchParams.get('mode')==='post'))&&result.querySelector('textarea[name="message"]'))throw new Error('O formulário permaneceu aberto. O fórum não confirmou o envio.');
+      if((resultUrl.pathname==='/post'||(resultUrl.pathname==='/privmsg'&&resultUrl.searchParams.get('mode')==='post'))&&result.querySelector('textarea[name="message"]')){
+        const forumMessage=result.querySelector('.error, .alert-error, .block-error, .message-die')?.textContent.trim();
+        const error=new Error(forumMessage||'O formulário permaneceu aberto. O fórum não confirmou o envio.');
+        error.naoEnviado=true;
+        throw error;
+      }
       const text = result.body.textContent.replace(/\s+/g, ' ');
       const failure = result.querySelector('.error, .alert-error, .block-error');
       if (failure?.textContent.trim()) throw new Error(failure.textContent.trim());
@@ -116,8 +121,10 @@
     try { const data = JSON.parse(text); if (data.ok === false || data.success === false || data.error) throw new Error(data.error || data.message || 'O NEXUS recusou a alteração.'); }
     catch (error) { if (!(error instanceof SyntaxError)) throw error; if (/<html|<!doctype/i.test(text)) throw new Error('O NEXUS retornou uma página inesperada. Confira o cadastro.'); }
   }
-  function markMP(ids) {
-    ids.split(',').forEach(id => {
+  function markMP(ids, record) {
+    const estados = record.operacoes.flatMap((action, index) => action.nicks.map((_nick, recipient) => record.etapas['carta-' + index + '-' + recipient]));
+    ids.split(',').forEach((id, index) => {
+      if (estados[index] !== 'concluido') return;
       const mp = $(id.replace('chk-req-', 'chk-mp-').replace('chk-expulsao-conflito-', 'chk-mp-conflito-'));
       if (mp && mp.id !== id) { mp.checked = true; mp.disabled = true; }
     });
@@ -129,19 +136,29 @@
   }
   const nexusPendencias = record => Object.values(record?.nexusFalhas || {}).map(item => item.nick);
   const nexusAviso = record => 'Não conseguimos confirmar a atualização no NEXUS para ' + nexusPendencias(record).join(', ') + '. Confira o cadastro e, se ainda estiver desatualizado, faça a atualização pelo procedimento normal. O requerimento já foi publicado; não poste novamente no fórum.';
+  const cartaPendencias = record => Object.values(record?.cartaFalhas || {}).map(item => item.nick);
+  const cartaAviso = record => 'A MP não foi confirmada para ' + cartaPendencias(record).join(', ') + '. Confira a caixa de saída antes de tentar novamente. Os demais envios do lote continuam.';
+  let envioAtual = '';
   function renderHistory() {
     const container = $('fc-history-list'); container.replaceChildren();
     let rows = [];
-    try { rows = flow?.historico() || []; } catch (error) { notify(error.message); }
-    if (!rows.length) { const p = document.createElement('p'); p.className = 'fc-empty'; p.textContent = 'Os envios desta ferramenta aparecerão aqui. O histórico da planilha continua disponível no botão acima.'; container.append(p); return; }
+    try { rows = (flow?.historico() || []).filter(record => !envioAtual || record.codigo === envioAtual); } catch (error) { notify(error.message); }
+    if (!rows.length) { const p = document.createElement('p'); p.className = 'fc-empty'; p.textContent = envioAtual ? 'Preparando este envio…' : 'Os envios desta ferramenta aparecerão aqui.'; container.append(p); return; }
     for (const record of rows) {
       const card = document.createElement('article'); card.className = 'fc-history-card';
       const title = document.createElement('h3'); title.textContent = record.operacoes.map(a => a.nicks.join(' / ')).join(' · ');
       const meta = document.createElement('p'); meta.textContent = record.autor + ' · ' + new Date(record.criadoEm).toLocaleString('pt-BR');
       const stages = document.createElement('ul');
-      for (const [key, state] of Object.entries(record.etapas)) { const li=document.createElement('li'); li.dataset.state=state; li.textContent=historyLabel(key)+' — '+({concluido:key==='planilha'?'enviado, sem confirmação de gravação':'concluído',incerto:'conferir no destino',enviando:'resultado pendente',pendente:'não enviado'}[state] || state); stages.append(li); }
+      for (const [key, state] of Object.entries(record.etapas)) {
+        const li=document.createElement('li');li.dataset.state=state;
+        const etapaPessoa=/^(?:firebase|carta)-(\d+)-(\d+)$/.exec(key);
+        const nick=etapaPessoa?record.operacoes[Number(etapaPessoa[1])]?.nicks[Number(etapaPessoa[2])]:'';
+        li.textContent=historyLabel(key)+(nick?' · '+nick:'')+' — '+({concluido:key==='planilha'?'enviado, sem confirmação de gravação':'concluído',incerto:'conferir no destino',enviando:'enviando…',pendente:'não enviado'}[state] || state);
+        stages.append(li);
+      }
       card.append(title,meta,stages);
       if (nexusPendencias(record).length) { const p=document.createElement('p'); p.className='fc-error'; p.textContent=nexusAviso(record); card.append(p); }
+      if (cartaPendencias(record).length) { const p=document.createElement('p'); p.className='fc-error'; p.textContent=cartaAviso(record); card.append(p); }
       if (record.erro) { const p=document.createElement('p'); p.className='fc-error'; p.textContent=record.erro; card.append(p); }
       const link=document.createElement('a'); link.href=forumOrigin+'/t'+record.topic+'-?view=newest'; link.target='_blank'; link.rel='noopener noreferrer'; link.textContent='Conferir requerimento no fórum'; card.append(link);
       if (!record.concluido && !Object.entries(record.etapas).some(([key,state])=>!key.startsWith('firebase-')&&['incerto','enviando'].includes(state))) {
@@ -152,14 +169,18 @@
   }
   function setupActions() {
     const motor=window.FiscalMotor;
+    let ultimaCartaEm = 0;
     flow = window.FluxoFiscalizacao.criar({ storage: localStorage,
       postar: (topic,codigo)=>nativeSend('/post?t='+Number(topic)+'&mode=reply',{t:String(topic),mode:'reply',message:codigo},'forum'),
       firebase,
       carta: async(nick,tipo,motivo,info)=>{
         const template=tipo==='expulsao'?motor.TEMPLATE_MP_EXPULSAO:motor.TEMPLATE_MP_REBAIXAMENTO;
-        const values={USERNAME:nick,MOTIVO:motivo,CONSIDERACOES:info.comentarios||'Conforme fiscalização e requerimento publicado.',LINK_PROVA:info.provas||forumOrigin+'/t32243-?view=newest'};
+        const values={USERNAME:nick,MOTIVO:motivo,CONSIDERACOES:info.comentarios||'Conforme fiscalização e requerimento publicado.',LINK_PROVA:info.provasPorNick?.[nick]||info.provas||'Não anexada'};
         const mensagem=template.replace(/\{(USERNAME|MOTIVO|CONSIDERACOES|LINK_PROVA)\}/g,(_m,key)=>values[key]);
-        await nativeSend('/privmsg?mode=post',{'username[]':nick,mode:'post',subject:'[PROF] Carta de '+(tipo==='expulsao'?'Expulsão':'Rebaixamento'),message:mensagem},'mp');
+        const espera = 6000 - (Date.now() - ultimaCartaEm);
+        if (espera > 0) await new Promise(resolve => setTimeout(resolve, espera));
+        try { await nativeSend('/privmsg?mode=post',{'username[]':nick,mode:'post',subject:'[PROF] Carta de '+(tipo==='expulsao'?'Expulsão':'Rebaixamento'),message:mensagem},'mp'); }
+        finally { ultimaCartaEm = Date.now(); }
       },
       planilha: async()=>{motor.salvarEstadoAtual();}, onChange:()=>{if($('fc-send-status').open)renderHistory();},
     });
@@ -170,32 +191,39 @@
       let present;
       try{present=flow.historico().find(r=>r.codigo===codigo&&r.concluido);}catch(error){notify(error.message);return;}
       if(present){
-        if(nexusPendencias(present).length)showFeedback('Requerimento já publicado',nexusAviso(present));
+        if(nexusPendencias(present).length||cartaPendencias(present).length)showFeedback('Requerimento já publicado',[nexusPendencias(present).length?nexusAviso(present):'',cartaPendencias(present).length?cartaAviso(present):''].filter(Boolean).join(' '));
         else notify('Este requerimento e suas integrações já foram concluídos.');
         return;
       }
       window.abrirModalRevisaoBBCode('Revisar requerimento, NEXUS e carta',codigo,async()=>{
-        const informacoesCarta={comentarios:$('fc-letter-comments')?.value||'',provas:$('fc-letter-proof')?.value||''};
+        const camposProva=[...document.querySelectorAll('[data-fc-proof-nick]')];
+        const provaPendente=camposProva.find(input=>!input.checkValidity());
+        if(provaPendente){provaPendente.focus();provaPendente.reportValidity();return;}
+        const provasPorNick=Object.fromEntries(camposProva.map(input=>[input.dataset.fcProofNick,input.value.trim()]));
+        const informacoesCarta={comentarios:$('fc-letter-comments')?.value||'',provas:$('fc-letter-proof')?.value||'',provasPorNick};
         window.fecharModalRevisaoBBCode();btn.disabled=true;
         try {
           const current=await conferido();
+          envioAtual=codigo;
           notify('Enviando requerimento. Depois serão atualizados NEXUS, cartas e o registro da planilha.');
           renderHistory();
           if (!$('fc-send-status').open) $('fc-send-status').showModal();
-          const resultado = await flow.enviar({codigo,topic:Number(topic),autor:current.usuario.nick,operacoes,informacoesCarta});
+          const resultado = await flow.enviar({codigo,topic:Number(topic),autor:current.usuario.nick,operacoes,informacoesCarta,ids});
           const enviouCarta = operacoes.some(a => ['rebaixamento', 'expulsao'].includes(a.tipo));
           const nexusFalhou = nexusPendencias(resultado).length > 0;
-          motor.complete(ids);if(enviouCarta)markMP(ids);motor.salvarEstadoAtual();
-          btn.textContent=nexusFalhou?'Enviado · conferir NEXUS':'Envio concluído';
-          notify(nexusFalhou?nexusAviso(resultado):'Requerimento, NEXUS e cartas concluídos. Registro da planilha encaminhado pelo fluxo existente.');
+          const cartaFalhou = cartaPendencias(resultado).length > 0;
+          motor.complete(ids);if(enviouCarta)markMP(ids,resultado);motor.salvarEstadoAtual();
+          btn.textContent=nexusFalhou||cartaFalhou?'Enviado · conferir pendências':'Envio concluído';
+          notify([nexusFalhou?nexusAviso(resultado):'',cartaFalhou?cartaAviso(resultado):''].filter(Boolean).join(' ')||'Requerimento, NEXUS e cartas concluídos. Registro da planilha encaminhado pelo fluxo existente.');
           if ($('fc-send-status').open) $('fc-send-status').close();
-          showFeedback(nexusFalhou?(enviouCarta?'Requerimento e MP enviados · confira o NEXUS':'Requerimento publicado · confira o NEXUS'):'Envio concluído', nexusFalhou
-            ? nexusAviso(resultado)+(enviouCarta?' A MP também foi enviada.':'')
+          envioAtual='';
+          showFeedback(nexusFalhou||cartaFalhou?'Requerimento publicado · confira as pendências':'Envio concluído', nexusFalhou||cartaFalhou
+            ? [nexusFalhou?nexusAviso(resultado):'',cartaFalhou?cartaAviso(resultado):''].filter(Boolean).join(' ')
             : enviouCarta
               ? 'O requerimento foi publicado, o NEXUS foi atualizado e a MP foi enviada. Confira a carta na caixa de saída do fórum.'
               : 'O requerimento foi publicado e o NEXUS foi atualizado. Confira a postagem no fórum.', [
               {label:'Conferir requerimento',href:forumOrigin+'/t'+Number(topic)+'-?view=newest'},
-              ...(enviouCarta ? [{label:'Conferir MP enviada',href:forumOrigin+'/privmsg?folder=outbox',primary:true}] : []),
+              ...(enviouCarta ? [{label:cartaFalhou?'Conferir caixa de saída':'Conferir MP enviada',href:forumOrigin+'/privmsg?folder=outbox',primary:true}] : []),
             ]);
         }catch(error){notify(error.message);renderHistory();if(!$('fc-send-status').open)$('fc-send-status').showModal();btn.textContent='Consultar andamento';}
         finally{btn.disabled=false;}
@@ -204,8 +232,12 @@
       if(!letterFields){letterFields=document.createElement('div');letterFields.id='fc-letter-fields';letterFields.className='fc-letter-fields';$('bbcode-revisao-conteudo').after(letterFields);}
       letterFields.replaceChildren();
       if(operacoes.some(a=>['rebaixamento','expulsao'].includes(a.tipo))){
-        for(const [id,labelText,type]of [['fc-letter-comments','Comentários para a carta (opcional)','text'],['fc-letter-proof','Link das provas (opcional)','url']]){
+        for(const [id,labelText,type]of [['fc-letter-comments','Comentários para a carta (opcional)','text']]){
           const label=document.createElement('label');label.textContent=labelText;const input=document.createElement('input');input.id=id;input.type=type;label.append(input);letterFields.append(label);
+        }
+        const help=document.createElement('p');help.className='fc-letter-proof-help';help.textContent='Cole o link público do print de cada membro. Ele será incluído em ANEXOS na respectiva MP.';letterFields.append(help);
+        for(const nick of [...new Set(operacoes.filter(a=>['rebaixamento','expulsao'].includes(a.tipo)).flatMap(a=>a.nicks))]){
+          const label=document.createElement('label');label.textContent='Link da prova · '+nick+' *';const input=document.createElement('input');input.type='url';input.required=true;input.dataset.fcProofNick=nick;input.placeholder='https://…';label.append(input);letterFields.append(label);
         }
       }
     };
@@ -232,15 +264,27 @@
       openCofre(btn,dados.nick,'expulsao',dados.cargo,undefined,'chk-medal-conflito-'+idx);
     };
     const oldMP=window.abrirModalMP;
+    window.FiscalizacaoMPEnviada = nick => {
+      try { if(flow.marcarCartaManual(nick,session.usuario.nick))renderHistory(); }
+      catch(error){notify('MP enviada, mas não foi possível atualizar o histórico local: '+error.message);}
+    };
     window.abrirModalMP=(nick,tipo,...args)=>{
       if(tipo==='aviso-perfil')return oldMP(nick,tipo,...args);
+      const pendente=flow.historico().find(record=>record.autor===session.usuario.nick&&Object.values(record.cartaFalhas||{}).some(item=>item.nick.toLocaleLowerCase('pt-BR')===nick.toLocaleLowerCase('pt-BR')));
+      if(pendente){
+        showFeedback('MP pendente para '+nick,'O requerimento já foi publicado. Confira a caixa de saída antes de enviar a MP manualmente, para evitar duplicidade.',[
+          {label:'Conferir caixa de saída',href:forumOrigin+'/privmsg?folder=outbox'},
+          {label:'Conferi e preciso enviar a MP',primary:true,action:()=>{feedback.close();oldMP(nick,tipo,...args);}},
+        ]);
+        return;
+      }
       const jaEnviada = Boolean($(args[1])?.checked);
       showFeedback(jaEnviada?'MP enviada':'Envio da MP', jaEnviada
         ? 'A MP foi enviada junto com o requerimento. Você pode conferi-la na caixa de saída do fórum.'
         : 'A MP é enviada junto com o requerimento, depois da atualização do NEXUS. Use o botão Postar Requerimento neste quadro e acompanhe o resultado.',
         jaEnviada ? [{label:'Conferir MP enviada',href:forumOrigin+'/privmsg?folder=outbox',primary:true}] : []);
     };
-    window.iniciarMPLote=()=>showFeedback('Envio das MPs', 'As cartas do lote são enviadas junto com os requerimentos, depois da atualização do NEXUS. Use Postar Requerimentos neste quadro.');
+    window.iniciarMPLote=()=>showFeedback('Envio das MPs', 'As cartas do lote são enviadas uma a uma junto com o requerimento. Se alguma falhar, confira a caixa de saída e use Enviar MP no cartão da pessoa para concluir somente a pendente.');
     const oldVerifier=window.abrirModalVerificador;
     window.abrirModalVerificador=()=>{oldVerifier();const field=$('input-verificador-nick');field.value=session.usuario.nick;field.readOnly=true;};
     const oldConfirm=window.confirmarVerificador;

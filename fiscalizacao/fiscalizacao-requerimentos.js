@@ -210,6 +210,19 @@
     };
   }
 
+  function entradaRecente(source, nick, janelaDias = 7) {
+    const { nucleo, events } = source;
+    const raiz = nucleo.apelidos(events);
+    const chave = raiz(nucleo.chaveNick(nick));
+    const hoje = nucleo.hoje();
+    const movimentos = events.filter(e => (e.grupo === 'entrada' || e.grupo === 'saida')
+      && e.chave && raiz(e.chave) === chave && e.dia != null
+      && !e.cancelado && !e.riscado && e.situacao !== 'repetido' && e.situacao !== 'cancelado');
+    movimentos.sort((a, b) => a.dia - b.dia || Number(a.post || 0) - Number(b.post || 0));
+    const ultimo = movimentos.at(-1);
+    return ultimo?.grupo === 'entrada' && hoje - ultimo.dia >= 0 && hoje - ultimo.dia <= janelaDias ? ultimo : null;
+  }
+
   function conciliar(source, { oficiais, system, inativos, graduacao, offline, perfisIrregulares }) {
     const { nucleo, events } = source;
     const rootNick = nucleo.apelidos(events);
@@ -268,6 +281,6 @@
     };
   }
 
-  root.FiscalRequerimentos = { ler, atualizar, conciliar, licencaAtiva, fimUltimaLicenca, diasOfflineAposLicenca, resolverNickForum, classificarTransferenciasForum };
-  if (typeof module === 'object' && module.exports) module.exports = { conciliar, fimUltimaLicenca, diasOfflineAposLicenca, resolverNickForum, classificarTransferenciasForum };
+  root.FiscalRequerimentos = { ler, atualizar, conciliar, licencaAtiva, fimUltimaLicenca, diasOfflineAposLicenca, resolverNickForum, classificarTransferenciasForum, entradaRecente };
+  if (typeof module === 'object' && module.exports) module.exports = { conciliar, fimUltimaLicenca, diasOfflineAposLicenca, resolverNickForum, classificarTransferenciasForum, entradaRecente };
 })(typeof window === 'undefined' ? globalThis : window);
