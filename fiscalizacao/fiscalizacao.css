@@ -883,6 +883,7 @@ input[type="radio"] {
 .fc-category-grid {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
   padding: 6px;
   margin-bottom: 20px;
@@ -2723,6 +2724,7 @@ div[id^="acoes-"] .btn {
 
   .fc-category-grid {
     flex-wrap: nowrap;
+    justify-content: flex-start;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
