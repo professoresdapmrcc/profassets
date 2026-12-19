@@ -43,5 +43,10 @@ test('fiscalização combina arquivo antigo com tópico e confirma o backup sem 
   dom.window.ContabilidadeRequerimentos.forum.mensagensEntre = async () => ({ mensagens: [], inicioTopico: null, semData: 0 });
   const afterCleanup = await dom.window.FiscalRequerimentos.atualizar();
   assert.equal(afterCleanup.events.length, 2, 'arquivo continua disponível após limpeza do tópico');
-  assert.equal(afterCleanup.partial, true, 'a interface informa que não houve leitura recente do tópico');
+  assert.equal(afterCleanup.topicAvailable, true, 'tópico vazio e acessível permite comparar com o arquivo');
+  assert.equal(afterCleanup.partial, false, 'tópico vazio após limpeza não invalida o backup confirmado');
+  dom.window.ContabilidadeRequerimentos.forum.mensagensEntre = async () => { throw new Error('fórum indisponível'); };
+  const unavailable = await dom.window.FiscalRequerimentos.atualizar();
+  assert.equal(unavailable.events.length, 2, 'falha do fórum mantém o histórico visível');
+  assert.equal(unavailable.topicAvailable, false, 'falha real do fórum exige revisão dos dias offline');
 });

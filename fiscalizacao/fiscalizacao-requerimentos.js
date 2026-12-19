@@ -163,8 +163,9 @@
         range: `${source.nucleo.fmtDia(start)} a ${source.nucleo.fmtDia(end)}`,
         backupNote: backupNote + topicNote,
         backupConfirmed: !falhaBackup,
-        topicAvailable: !falhaTopico && result.mensagens.length > 0,
-        partial: Boolean(falhaTopico) || result.inicioTopico == null || result.inicioTopico > start || result.semData > 0,
+        topicAvailable: !falhaTopico,
+        partial: Boolean(falhaTopico) || (result.mensagens.length > 0 &&
+          (result.inicioTopico == null || result.inicioTopico > start || result.semData > 0)),
         firstAvailable: result.inicioTopico == null ? '' : source.nucleo.fmtDia(result.inicioTopico)
       };
       publish();
