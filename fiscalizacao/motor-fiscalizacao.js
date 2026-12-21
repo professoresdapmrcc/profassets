@@ -1126,6 +1126,7 @@ async function iniciarVerificacao(modo) {
         const membrosParaVerificar = [];
         const inativosFinal = [];
         const graduacaoFinal = [];
+        const revisoesGraduacao = [];
 
         const mapaMembrosOficiais = new Map();
         const oficiaisParaAlias = linhas
@@ -1145,6 +1146,11 @@ async function iniciarVerificacao(modo) {
         const transferenciasConfirmadas = new Set(transferenciasForum
             .filter(item => item.situacao === 'mesma').map(item => item.chave));
         const resolverNick = window.FiscalRequerimentos.resolverNickForum(requerimentos, oficiaisParaAlias, transferenciasConfirmadas);
+        statusProcesso.innerText = 'Conferindo relatórios oficiais de graduação...';
+        let relatoriosGraduacao = null;
+        let erroRelatorios = '';
+        try { relatoriosGraduacao = await window.FiscalGraduacoes.load(fetchComTimeout, CHAVE_API); }
+        catch (error) { erroRelatorios = error.message; }
         const nicksPorSubforum = {
             professores: new Set(extrairNicksDoSubforum(textoForumProfessores).map(resolverNick)),
             coordenadores: new Set(extrairNicksDoSubforum(textoForumCoordenadores).map(resolverNick)),
@@ -1188,13 +1194,25 @@ async function iniciarVerificacao(modo) {
                         const diasDiferenca = Math.floor(diferencaTempo / (1000 * 60 * 60 * 24));
 
                         if (diasDiferenca > 7) {
-                            graduacaoFinal.push({
-                                nick, cargo, dias: diasDiferenca,
-                                diasAtraso: Math.max(0, diasDiferenca - 7),
-                                tipo: ehProfessor ? 'expulsao' : 'rebaixamento',
-                                estaNoForum,
-                                subforunsDoMembro
-                            });
+                            const aprovado = relatoriosGraduacao && window.FiscalGraduacoes.approval(
+                                relatoriosGraduacao, nick, dataReferencia, ehProfessor ? 1 : 2, resolverNick);
+                            if (aprovado) {
+                                revisoesGraduacao.push({ nick, cargo,
+                                    motivo: `Graduação aprovada em ${new Date(aprovado.date * 864e5).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}, mas a lista de membros ainda marca pendência. Não aplique ${ehProfessor ? 'expulsão' : 'rebaixamento'}; confira a atualização da lista.`,
+                                    url: aprovado.url });
+                            } else if (!relatoriosGraduacao) {
+                                revisoesGraduacao.push({ nick, cargo,
+                                    motivo: `Não foi possível consultar os relatórios oficiais de graduação (${erroRelatorios}). Confira a aprovação antes de qualquer punição.`,
+                                    url: `https://docs.google.com/spreadsheets/d/${window.FiscalGraduacoes.SHEET_ID}/edit` });
+                            } else {
+                                graduacaoFinal.push({
+                                    nick, cargo, dias: diasDiferenca,
+                                    diasAtraso: Math.max(0, diasDiferenca - 7),
+                                    tipo: ehProfessor ? 'expulsao' : 'rebaixamento',
+                                    estaNoForum,
+                                    subforunsDoMembro
+                                });
+                            }
                         }
                     }
                 }
@@ -1236,7 +1254,7 @@ async function iniciarVerificacao(modo) {
         const transferenciasIncertas = new Set(transferenciasForum
             .filter(item => item.situacao === 'incerta')
             .map(item => normalizarNick(item.event.nickAntigo)));
-        const errosVerificacao = [...resultadoOffline.erros, ...conferencia.reviews,
+        const errosVerificacao = [...resultadoOffline.erros, ...revisoesGraduacao, ...conferencia.reviews,
             ...transferenciasForum.filter(item => item.situacao === 'incerta').map(({ event, consulta }) => ({
                 nick: event.nickAntigo,
                 cargo: '',
@@ -1983,7 +2001,9 @@ function urlRequerimentoSeguro(valor) {
     if (!valor) return '';
     try {
         const url = new URL(valor, 'https://www.policiarcc.com');
-        return url.origin === 'https://www.policiarcc.com' ? url.href : '';
+        const relatorioOficial = url.origin === 'https://docs.google.com'
+            && url.pathname === `/spreadsheets/d/${window.FiscalGraduacoes?.SHEET_ID}/edit`;
+        return url.origin === 'https://www.policiarcc.com' || relatorioOficial ? url.href : '';
     } catch (_) { return ''; }
 }
 
@@ -2118,7 +2138,7 @@ function exibirResultados(inativos, offline, perfisIrregulares, graduacao, remov
                         <h4 class="font-bold text-sm text-slate-800 dark:text-slate-200 truncate">${escaparHtmlSeguro(e.nick)}</h4>
                         <p class="text-[10px] text-slate-400 dark:text-slate-500 font-mono truncate">${escaparHtmlSeguro(e.cargo)}</p>
                         <p class="text-[10px] text-red-500 dark:text-red-400 mt-0.5 flex items-center gap-1"><i class="fa-solid fa-circle-xmark text-[8px]"></i>${escaparHtmlSeguro(e.motivo)}</p>
-                        ${urlRequerimentoSeguro(e.url) ? `<a href="${escaparHtmlSeguro(urlRequerimentoSeguro(e.url))}" target="_blank" rel="noopener noreferrer" class="text-xs text-purple-600 underline">Abrir requerimento</a>` : ''}
+                        ${urlRequerimentoSeguro(e.url) ? `<a href="${escaparHtmlSeguro(urlRequerimentoSeguro(e.url))}" target="_blank" rel="noopener noreferrer" class="text-xs text-purple-600 underline">${e.url.includes('docs.google.com') ? 'Abrir relatório oficial' : 'Abrir requerimento'}</a>` : ''}
                     </div>
                     <a href="https://www.habbo.com.br/profile/${encodeURIComponent(e.nick)}" target="_blank"
                         class="shrink-0 w-8 h-8 rounded-lg bg-white dark:bg-slate-800 shadow-sm border border-slate-200 dark:border-slate-700 flex items-center justify-center text-red-500 hover:scale-110 transition-transform"

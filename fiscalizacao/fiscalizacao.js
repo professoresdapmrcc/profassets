@@ -335,6 +335,7 @@
     await conferido();$('fc-workspace').hidden=false;$('fc-access').hidden=true;
     await script('../contabilidade-requerimentos.js');
     await script('./fiscalizacao-requerimentos.js');
+    await script('./fiscalizacao-graduacoes.js');
     await script('./motor-fiscalizacao.js');
     await script('./parser_grupos_forum.js');
     window.FiscalMotor.setActor(session.usuario.nick);setupActions();
