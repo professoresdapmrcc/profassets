@@ -1158,6 +1158,8 @@ a.fc-manage-group {
   justify-content: center;
   gap: 6px;
   min-height: 34px;
+  width: auto;
+  height: auto;
   padding: 6px 12px;
   border-radius: 9px;
   border: 1px solid color-mix(in srgb, var(--fc-brand-bright) 34%, var(--fc-border));
@@ -1409,15 +1411,28 @@ ul[id^="lista-"] > li.fc-member-card {
 
 #lista-remover-forum .checkbox-wrapper {
   min-width: 0;
-  flex: 1 1 240px;
+  flex: 1 1 auto;
 }
 
 #lista-remover-forum .checkbox-wrapper span {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+#lista-remover-forum .fc-member-main > .space-y-3 {
+  width: min(100%, 650px);
+}
+
+#lista-remover-forum .fc-member-main > .space-y-3 > div {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 #lista-remover-forum .checkbox-wrapper + a {
-  flex: 0 0 32px;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 /* ---- Membros Offline (3 colunas limpas, sem subgrid espremido) ---- */

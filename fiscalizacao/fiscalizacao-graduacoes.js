@@ -2,8 +2,8 @@
   'use strict';
   const SHEET_ID = '154ToDPq8wakIM9W0LIiM_TExwAjunT696pqq0xmP2I8';
   const SOURCES = [
-    { name: 'Relatórios dos Graduadores', gid: 230455547 },
-    { name: 'Graduações Passadas', gid: 1153256848 }
+    { name: 'Relatórios dos Graduadores', gid: 230455547, columns: 'A:H', nick: 5, date: 3, type: 6, status: 7, header: 'aluno' },
+    { name: 'Graduações Passadas', gid: 1153256848, columns: 'A:F', nick: 2, date: 3, type: 4, status: 5, header: 'nick do(a) aluno(a):' }
   ];
 
   function key(value) {
@@ -26,14 +26,20 @@
     if (!Array.isArray(valueRanges) || valueRanges.length !== SOURCES.length) throw new Error('O relatório oficial não retornou as duas abas necessárias.');
     const records = [];
     valueRanges.forEach((range, sourceIndex) => {
+      const source = SOURCES[sourceIndex];
+      if (!(range.values || []).some(row => normalize(row[source.nick]) === source.header
+        && normalize(row[source.type]).startsWith('tipo de graduacao')
+        && normalize(row[source.status]).startsWith('status'))) {
+        throw new Error(`O formato da aba ${source.name} mudou. Confira os relatórios antes de punir.`);
+      }
       (range.values || []).forEach((row, index) => {
-        const nick = String(row[2] || '').trim();
-        const date = day(row[0]) ?? day(row[3]);
-        const type = normalize(row[4]);
-        const status = normalize(row[5]);
+        const nick = String(row[source.nick] || '').trim();
+        const date = day(row[source.date]);
+        const type = normalize(row[source.type]);
+        const status = normalize(row[source.status]);
         const level = /^graduacao ii\b/.test(type) ? 2 : /^graduacao i\b/.test(type) ? 1 : 0;
         if (!nick || date == null || !level || !/^aprovad[oa]/.test(status)) return;
-        records.push({ nick, date, level, url: `https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit?gid=${SOURCES[sourceIndex].gid}&range=A${index + 1}:F${index + 1}` });
+        records.push({ nick, date, level, url: `https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit?gid=${source.gid}&range=${source.columns.slice(0, 1)}${index + 1}:${source.columns.slice(-1)}${index + 1}` });
       });
     });
     return records;
@@ -50,14 +56,14 @@
     const today = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5);
     if (end == null || today > end) throw new Error('A planilha oficial não cobre o período atual. Confira a planilha nova antes de punir.');
     const params = new URLSearchParams();
-    for (const source of SOURCES) params.append('ranges', `'${source.name}'!A:F`);
+    for (const source of SOURCES) params.append('ranges', `'${source.name}'!${source.columns}`);
     params.set('key', apiKey);
     const response = await fetchFn(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values:batchGet?${params}`);
     if (!response.ok) throw new Error(`Relatórios dos graduadores indisponíveis (${response.status}).`);
     const payload = await response.json();
-    const records = parse(payload.valueRanges);
-    if (!payload.valueRanges.every(range => range.values?.length)) throw new Error('Uma das abas do relatório oficial está vazia ou indisponível.');
-    return records;
+    if (!Array.isArray(payload.valueRanges) || !payload.valueRanges.every(range => range.values?.length))
+      throw new Error('Uma das abas do relatório oficial está vazia ou indisponível.');
+    return parse(payload.valueRanges);
   }
 
   function approval(records, nick, reference, level, resolveNick = key) {

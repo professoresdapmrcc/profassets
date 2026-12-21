@@ -362,10 +362,8 @@
                     <div class="p-6">
                         <div class="bg-purple-50 dark:bg-purple-900/10 border border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-200 p-4 rounded-xl mb-6 flex gap-3 text-sm">
                             <i class="fa-solid fa-info-circle mt-1"></i>
-                            <p><strong>Atenção:</strong> Estes nicks estão no subfórum dos Coordenadores, mas não constam na listagem ou não têm cargo com acesso.
-                                <strong>Não remova todos automaticamente!</strong> Verifique se o membro entrou
-                                recentemente. Caso a saída seja verídica, remova-o <strong>manualmente</strong> do
-                                fórum.
+                            <p><strong>Confira antes de retirar.</strong> Estas pessoas ainda estão no subfórum dos Coordenadores,
+                                mas a listagem não confirma o acesso. Verifique entradas recentes e o cargo atual antes de fazer a retirada no fórum.
                             </p>
                         </div>
 
