@@ -353,7 +353,7 @@
                             <div class="bg-purple-500 text-white w-8 h-8 rounded-lg flex items-center justify-center shadow-lg shadow-purple-500/30">
                                 <i class="fa-solid fa-user-slash"></i>
                             </div>
-                            <h3 class="text-lg font-bold text-purple-700 dark:text-purple-400">Remover do Subfórum</h3>
+                            <h3 class="text-lg font-bold text-purple-700 dark:text-purple-400">Retirar do subfórum dos Coordenadores</h3>
                         </div>
                         <span id="contador-remover-forum" class="bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-300 px-3 py-1 rounded-full text-xs font-bold border border-purple-200 dark:border-purple-700">0
                             encontrados</span>
@@ -362,7 +362,7 @@
                     <div class="p-6">
                         <div class="bg-purple-50 dark:bg-purple-900/10 border border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-200 p-4 rounded-xl mb-6 flex gap-3 text-sm">
                             <i class="fa-solid fa-info-circle mt-1"></i>
-                            <p><strong>Atenção:</strong> Estes nicks estão no subfórum, mas não constam na listagem.
+                            <p><strong>Atenção:</strong> Estes nicks estão no subfórum dos Coordenadores, mas não constam na listagem ou não têm cargo com acesso.
                                 <strong>Não remova todos automaticamente!</strong> Verifique se o membro entrou
                                 recentemente. Caso a saída seja verídica, remova-o <strong>manualmente</strong> do
                                 fórum.

@@ -1407,6 +1407,19 @@ ul[id^="lista-"] > li.fc-member-card {
   color: var(--fc-text);
 }
 
+#lista-remover-forum .checkbox-wrapper {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+#lista-remover-forum .checkbox-wrapper span {
+  overflow-wrap: anywhere;
+}
+
+#lista-remover-forum .checkbox-wrapper + a {
+  flex: 0 0 32px;
+}
+
 /* ---- Membros Offline (3 colunas limpas, sem subgrid espremido) ---- */
 #content-offline .fc-offline-note {
   align-items: center;

@@ -1355,14 +1355,7 @@ function extrairNicksExtrasForum(dadosSubforuns, mapaMembrosOficiais, resolverNi
                     if (dadosOficiais) {
                         const nivel = obterNivelCargo(dadosOficiais.cargo);
 
-                        if (nomeSubforum === 'professores') {
-                            temPermissao = nivel >= 2;
-                        } else if (nomeSubforum === 'coordenadores') {
-
-                            temPermissao = (nivel === 3) || (nivel >= 5);
-                        } else if (nomeSubforum === 'graduadores') {
-                            temPermissao = (nivel === 4) || (nivel >= 7);
-                        }
+                        temPermissao = (nivel === 3) || (nivel >= 5);
                     }
 
                     if (temPermissao) return;
@@ -1371,16 +1364,15 @@ function extrairNicksExtrasForum(dadosSubforuns, mapaMembrosOficiais, resolverNi
                         nickMap.set(nickLower, {
                             nick: nick,
                             subforuns: new Set(),
-                            cargo: dadosOficiais ? dadosOficiais.cargo : 'Não consta na listagem'
+                        cargo: dadosOficiais ? dadosOficiais.cargo : 'Não consta na listagem',
+                        status: dadosOficiais ? 'Cargo sem acesso ao subfórum dos Coordenadores' : 'Não consta na listagem dos professores'
                         });
                     }
                     nickMap.get(nickLower).subforuns.add(nomeSubforum);
         });
     };
 
-    processarSubforum(dadosSubforuns.professores, 'professores');
     processarSubforum(dadosSubforuns.coordenadores, 'coordenadores');
-    processarSubforum(dadosSubforuns.graduadores, 'graduadores');
 
     const extras = [];
     nickMap.forEach((dados, nickLower) => {
@@ -1388,7 +1380,7 @@ function extrairNicksExtrasForum(dadosSubforuns, mapaMembrosOficiais, resolverNi
         extras.push({
             nick: dados.nick,
             subforuns: subforunsArray,
-            status: 'Não consta na listagem dos professores'
+            status: dados.status
         });
     });
 
@@ -2648,12 +2640,8 @@ function criarCardMembro(m, idx, tipo) {
         const subforunsBadges = [];
         if (m.subforuns && m.subforuns.length > 0) {
             m.subforuns.forEach(sub => {
-                if (sub === 'professores') {
-                    subforunsBadges.push('<span class="bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider"><i class="fa-solid fa-chalkboard-user mr-1.5"></i>Professores</span>');
-                } else if (sub === 'coordenadores') {
+                if (sub === 'coordenadores') {
                     subforunsBadges.push('<span class="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider"><i class="fa-solid fa-user-tie mr-1.5"></i>Coordenadores</span>');
-                } else if (sub === 'graduadores') {
-                    subforunsBadges.push('<span class="bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider"><i class="fa-solid fa-graduation-cap mr-1.5"></i>Graduadores</span>');
                 }
             });
         }
@@ -2697,16 +2685,6 @@ function criarCardMembro(m, idx, tipo) {
         <p class="text-[11px] text-slate-500 dark:text-slate-400 font-mono bg-slate-100 dark:bg-slate-800/50 px-2 py-1 rounded-md inline-block mb-4 border border-slate-200 dark:border-slate-700/50">${escaparHtmlSeguro(m.status || 'Verificar manualmente')}</p>
         ${urlRequerimentoSeguro(m.requerimento) ? `<a href="${escaparHtmlSeguro(urlRequerimentoSeguro(m.requerimento))}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-xs mb-4"><i class="fa-solid fa-arrow-up-right-from-square"></i>Abrir transferência</a>` : ''}
         <div class="space-y-3">
-            ${m.subforuns && m.subforuns.includes('professores') ? `
-            <div class="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/20 rounded-xl border border-slate-100 dark:border-slate-800/40 transition-all hover:bg-slate-100 dark:hover:bg-slate-800/30">
-                <label class="checkbox-wrapper flex items-center text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer flex-grow">
-                    <input type="checkbox" onchange="registrarCheckbox(this, '${tipo}', '${m.nick}', 'professores', 'remover-prof')" id="chk-remover-prof-${idx}">
-                    <span class="ml-3"><i class="fa-solid fa-chalkboard-user mr-1.5 text-purple-500"></i>Removi do Subfórum dos Professores</span>
-                </label>
-                <a href="https://www.policiarcc.com/g10-professores" target="_blank" class="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 shadow-sm border border-slate-200 dark:border-slate-700 flex items-center justify-center text-purple-500 hover:scale-110 transition-transform">
-                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
-                </a>
-            </div>` : ''}
             ${m.subforuns && m.subforuns.includes('coordenadores') ? `
             <div class="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/20 rounded-xl border border-slate-100 dark:border-slate-800/40 transition-all hover:bg-slate-100 dark:hover:bg-slate-800/30">
                 <label class="checkbox-wrapper flex items-center text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer flex-grow">
@@ -2714,16 +2692,6 @@ function criarCardMembro(m, idx, tipo) {
                     <span class="ml-3"><i class="fa-solid fa-user-tie mr-1.5 text-pink-500"></i>Removi do Subfórum dos Coordenadores</span>
                 </label>
                 <a href="https://www.policiarcc.com/g458-coordenadores-dos-professores" target="_blank" class="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 shadow-sm border border-slate-200 dark:border-slate-700 flex items-center justify-center text-pink-500 hover:scale-110 transition-transform">
-                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
-                </a>
-            </div>` : ''}
-            ${m.subforuns && m.subforuns.includes('graduadores') ? `
-            <div class="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/20 rounded-xl border border-slate-100 dark:border-slate-800/40 transition-all hover:bg-slate-100 dark:hover:bg-slate-800/30">
-                <label class="checkbox-wrapper flex items-center text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer flex-grow">
-                    <input type="checkbox" onchange="registrarCheckbox(this, '${tipo}', '${m.nick}', 'graduadores', 'remover-grad')" id="chk-remover-grad-${idx}">
-                    <span class="ml-3"><i class="fa-solid fa-graduation-cap mr-1.5 text-violet-700"></i>Removi do Subfórum dos Graduadores</span>
-                </label>
-                <a href="https://www.policiarcc.com/g231-graduadores-dos-professores" target="_blank" class="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 shadow-sm border border-slate-200 dark:border-slate-700 flex items-center justify-center text-violet-700 hover:scale-110 transition-transform">
                     <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
                 </a>
             </div>` : ''}
