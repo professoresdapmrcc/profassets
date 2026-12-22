@@ -8,7 +8,6 @@
   };
   const CONFIG_PATH = 'nexus_config/pontos_internos';
   const DEFAULT_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw-aFf6jgeqFFdO9ZAxkg9gtwwU2ISOmZYNFuIj-kjQmmd6lIHEKhQ5_6r6rOQjsIlLqw/exec';
-  const ROLES = ['estagiario', 'conselheiro', 'vice lider', 'lider'];
   const CATEGORY_NAMES = { A: '[A] OUVIDORIA', B: '[B] DESTAQUE', C: '[C] HIERARQUIA & METAS', D: '[D] DIVERSOS' };
   const VIEW_LABELS = { overview: 'Visão geral', generate: 'Gerar', manual: 'Manual', history: 'Histórico', settings: 'Configurações' };
   const POINT_TYPES = [
@@ -389,7 +388,7 @@
                 <div>
                   <p class="pi-eyebrow">ADMINISTRAÇÃO</p>
                   <h1>Configurações da Central</h1>
-                  <p>Gerencie os rótulos aceitos pela planilha, credenciais do Apps Script e acessos avulsos.</p>
+                  <p>Gerencie os rótulos aceitos pela planilha e credenciais do Apps Script.</p>
                 </div>
               </div>
               <div class="pi-settings-grid">
@@ -414,15 +413,6 @@
                 </div>
 
                 <div class="pi-panel">
-                  <div class="pi-panel-header"><div class="pi-panel-title-wrap"><span class="pi-step-badge"><i class="fa-solid fa-user-shield"></i></span><h2>Nicks avulsos</h2></div></div>
-                  <form id="pi-extra-form" class="pi-inline-form">
-                    <input id="pi-extra-nick" required placeholder="Nickname">
-                    <button class="pi-primary" type="submit">Adicionar</button>
-                  </form>
-                  <div id="pi-extra-list" class="pi-list"></div>
-                </div>
-
-                <div class="pi-panel">
                   <div class="pi-panel-header"><div class="pi-panel-title-wrap"><span class="pi-step-badge"><i class="fa-solid fa-database"></i></span><h2>Fontes</h2></div></div>
                   <p class="pi-help" style="margin:0 0 14px">As fontes oficiais já vêm cadastradas.</p>
                   <div id="pi-sources" class="pi-list"></div>
@@ -440,8 +430,12 @@
 
   async function loadDependencies(){if(root.firebase)return;await loadScript('https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js');await loadScript('https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js');await loadScript('https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js');}
 
-  const S={db:null,user:'',profile:null,types:[],sources:[],extras:[],candidates:[],history:[],sheetRows:[],loadedWeeks:[],loadedSource:'',config:{},busy:false};
+  const defaultTypes=()=>POINT_TYPES.map(([category,label])=>({id:`${category.toLowerCase()}-${slug(label)}`,category,label,active:true}));
+  const S={db:null,user:'Responsável',profile:null,types:defaultTypes(),sources:[...SOURCES],candidates:[],history:[],sheetRows:[],loadedWeeks:[],loadedSource:'',config:{},busy:false};
   const $=id=>document.getElementById(id); const esc=v=>plain(v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+
+  function readLocalJson(key,fallback){try{const raw=localStorage.getItem(key);return raw?JSON.parse(raw):fallback;}catch{return fallback;}}
+  function writeLocalJson(key,val){try{localStorage.setItem(key,JSON.stringify(val));}catch{}}
 
   function formatTimestamp(ts){
     if(!ts)return '';
@@ -468,6 +462,7 @@
     const box=$('pi-user-avatar');
     if(!box)return;
     const initial=plain(nick).slice(0,1).toUpperCase()||'?';
+    if(!nick||nick==='Responsável'){box.textContent=initial;return;}
     const img=document.createElement('img');
     img.src=`https://www.habbo.com.br/habbo-imaging/avatarimage?user=${encodeURIComponent(nick)}&direction=4&head_direction=3&img_format=png&gesture=sml&headonly=1&size=m`;
     img.alt=nick;
@@ -544,29 +539,55 @@
     $('pi-active-source-name').textContent=source.name;
   }
 
-  async function forumUser(){
-    const fromPage=root._userdata&&root._userdata.username;
-    if(root._userdata&&root._userdata.session_logged_in&&fromPage&&!/^(Anonymous|Convidado|Guest)$/i.test(fromPage))return plain(fromPage);
-    if(!/(^|\.)policiarcc\.com$/i.test(location.hostname))throw new Error('Abra esta página dentro do Forumeiros para identificar sua conta.');
-    const response=await fetch('/forum',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
-    if(!response.ok)throw new Error('Não foi possível confirmar sua sessão no fórum.');
-    const html=await response.text();
-    const logged=html.match(/_userdata\s*\[\s*["']session_logged_in["']\s*\]\s*=\s*(\d)/i);
-    const match=html.match(/_userdata\s*\[\s*["']username["']\s*\]\s*=\s*["']([^"']+)["']/i)||html.match(/_userdata\.username\s*=\s*["']([^"']+)["']/i);
-    if(!logged||logged[1]!=='1'||!match||/^(Anonymous|Convidado|Guest)$/i.test(match[1]))throw new Error('Entre na sua conta do fórum para acessar a Central.');
-    const decoder=document.createElement('textarea');decoder.innerHTML=match[1];return plain(decoder.value);
+  async function detectForumUser(){
+    try{
+      const fromPage=root._userdata&&root._userdata.username;
+      if(root._userdata&&root._userdata.session_logged_in&&fromPage&&!/^(Anonymous|Convidado|Guest)$/i.test(fromPage))return plain(fromPage);
+      if(!/(^|\.)policiarcc\.com$/i.test(location.hostname))return '';
+      const response=await fetch('/forum',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(10000)});
+      if(!response.ok)return '';
+      const html=await response.text();
+      const logged=html.match(/_userdata\s*\[\s*["']session_logged_in["']\s*\]\s*=\s*(\d)/i);
+      const match=html.match(/_userdata\s*\[\s*["']username["']\s*\]\s*=\s*["']([^"']+)["']/i)||html.match(/_userdata\.username\s*=\s*["']([^"']+)["']/i);
+      if(!logged||logged[1]!=='1'||!match||/^(Anonymous|Convidado|Guest)$/i.test(match[1]))return '';
+      const decoder=document.createElement('textarea');decoder.innerHTML=match[1];return plain(decoder.value);
+    }catch{return '';}
   }
   function profileNick(user){return plain(user.name||user.nick||user.nickname||user.usuario||user.username||user.nome);}
-  async function loadProfile(){S.user=await forumUser();if(!S.user)throw new Error('Entre no fórum antes de abrir a Central.');const snap=await S.db.collection('users').get();const matches=snap.docs.map(d=>({id:d.id,...d.data()})).filter(u=>normalizeNick(profileNick(u))===normalizeNick(S.user));S.profile=matches.find(u=>normalizeText(u.status)==='ativo')||matches[0];if(!S.profile)throw new Error('Seu nickname não está cadastrado no Nexus.');const extras=await S.db.doc(CONFIG_PATH).collection('extra_nicks').get();S.extras=extras.docs.map(d=>({id:d.id,...d.data()}));const role=normalizeText(S.profile.cargo).replace(/-/g,' ');if(!ROLES.some(r=>role.includes(r))&&!S.extras.some(x=>x.active!==false&&normalizeNick(x.nick)===normalizeNick(S.user)))throw new Error(`O cargo ${plain(S.profile.cargo)||'não informado'} não possui acesso a esta Central.`);}
-  async function seed(){const rootRef=S.db.doc(CONFIG_PATH),snap=await rootRef.get();if(!snap.exists)await rootRef.set({version:1,createdAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});const batch=S.db.batch();for(const [category,label] of POINT_TYPES){const ref=rootRef.collection('tipos').doc(`${category.toLowerCase()}-${slug(label)}`),current=await ref.get();if(!current.exists)batch.set(ref,{category,label,active:true,usageCount:0,seed:true});}for(const source of SOURCES){const ref=rootRef.collection('fontes').doc(source.id),current=await ref.get();if(!current.exists||current.data().seed===true)batch.set(ref,{...source,active:current.exists?current.data().active!==false:true,seed:true});}await batch.commit();}
-  async function loadConfig(){const rootRef=S.db.doc(CONFIG_PATH);const [rootSnap,types,sources,extras]=await Promise.all([rootRef.get(),rootRef.collection('tipos').get(),rootRef.collection('fontes').get(),rootRef.collection('extra_nicks').get()]);S.config=rootSnap.exists?rootSnap.data():{};S.types=types.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.category.localeCompare(b.category)||a.label.localeCompare(b.label));const sourceMap=new Map(sources.docs.map(d=>[d.id,{id:d.id,...d.data()}]));S.sources=SOURCES.map(seedSource=>{const stored=sourceMap.get(seedSource.id);return stored?{...seedSource,...stored,icon:stored.icon||seedSource.icon,faIcon:stored.faIcon||seedSource.faIcon,subtitle:stored.subtitle||seedSource.subtitle}:seedSource;}).filter(x=>x.active!==false);S.extras=extras.docs.map(d=>({id:d.id,...d.data()}));renderConfig();}
-  async function audit(action,target,before,after){return S.db.doc(CONFIG_PATH).collection('auditoria').add({action,target,before:before||null,after:after||null,author:S.user,createdAt:firebase.firestore.FieldValue.serverTimestamp()});}
+  async function loadUserInfo(){
+    const nick=await detectForumUser();
+    if(nick)S.user=nick;
+    try{
+      if(nick&&S.db){
+        const snap=await S.db.collection('users').get();
+        const matches=snap.docs.map(d=>({id:d.id,...d.data()})).filter(u=>normalizeNick(profileNick(u))===normalizeNick(nick));
+        S.profile=matches.find(u=>normalizeText(u.status)==='ativo')||matches[0]||null;
+      }
+    }catch{}
+  }
+
+  async function loadConfig(){
+    const localCfg=readLocalJson('pi-config',{});
+    S.config={...localCfg};
+    S.types=defaultTypes();
+    S.sources=[...SOURCES];
+    try{
+      const rootRef=S.db.doc(CONFIG_PATH);
+      const [rootSnap,types,sources]=await Promise.all([rootRef.get(),rootRef.collection('tipos').get(),rootRef.collection('fontes').get()]);
+      if(rootSnap.exists)S.config={...S.config,...rootSnap.data()};
+      if(!types.empty)S.types=types.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.category.localeCompare(b.category)||a.label.localeCompare(b.label));
+      if(!sources.empty){
+        const sourceMap=new Map(sources.docs.map(d=>[d.id,{id:d.id,...d.data()}]));
+        S.sources=SOURCES.map(seedSource=>{const stored=sourceMap.get(seedSource.id);return stored?{...seedSource,...stored,icon:stored.icon||seedSource.icon,faIcon:stored.faIcon||seedSource.faIcon,subtitle:stored.subtitle||seedSource.subtitle}:seedSource;}).filter(x=>x.active!==false);
+      }
+    }catch{}
+    renderConfig();
+  }
+  async function audit(action,target,before,after){try{return await S.db.doc(CONFIG_PATH).collection('auditoria').add({action,target,before:before||null,after:after||null,author:S.user,createdAt:firebase.firestore.FieldValue.serverTimestamp()});}catch{return null;}}
   function renderConfig(){
     $('pi-source').innerHTML=S.sources.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
     $('pi-types').innerHTML=S.types.map(x=>`<div class="pi-list-row"><div class="pi-list-row-lead"><div><strong>${esc(x.label)}</strong><small>Categoria ${x.category} · ${x.active===false?'Inativo':'Ativo'}</small></div></div><div class="pi-row-actions"><button class="pi-quiet" type="button" data-edit-type="${esc(x.id)}">Editar</button><button class="pi-quiet" type="button" data-toggle-type="${esc(x.id)}">${x.active===false?'Ativar':'Desativar'}</button></div></div>`).join('');
     $('pi-sources').innerHTML=S.sources.map(x=>`<div class="pi-list-row"><div class="pi-list-row-lead"><span class="pi-list-emblem">${sourceEmblemHtml(x)}</span><div><strong>${esc(x.name)}</strong><small>${esc(x.subtitle||x.kind)}${x.sheetId?' · '+esc(x.sheetId):''}</small></div></div></div>`).join('');
-    const activeExtras=S.extras.filter(x=>x.active!==false);
-    $('pi-extra-list').innerHTML=activeExtras.length?activeExtras.map(x=>`<div class="pi-list-row"><strong>${esc(x.nick)}</strong><button class="pi-quiet" type="button" data-remove-extra="${esc(x.id)}">Remover</button></div>`).join(''):'<p class="pi-help">Nenhum nick avulso cadastrado.</p>';
     $('pi-endpoint').value=plain(S.config.endpoint)||DEFAULT_ENDPOINT; $('pi-access-key').value=plain(S.config.accessKey); fillManualLabels(); updateActiveSourceChip(); renderOverview();
   }
   function fillManualLabels(){const category=$('pi-manual-category').value;$('pi-manual-label').innerHTML=S.types.filter(x=>x.active!==false&&x.category===category).map(x=>`<option value="${esc(x.label)}">${esc(x.label)}</option>`).join('');}
@@ -640,8 +661,48 @@
   }
   function addManual(){const nicks=splitNicks($('pi-manual-nicks').value),category=$('pi-manual-category').value,label=$('pi-manual-label').value,print=plain($('pi-manual-print').value);if(!nicks.length)return alertUser('Informe ao menos um nickname.','error');if(print&&!/^https:\/\//i.test(print))return alertUser('O print precisa ser um link HTTPS.','error');const period=new Date().toISOString().slice(0,10);const candidates=nicks.map(nick=>({nick,sourceId:'manual',sourceName:'Manual',periodId:period,category,label,print}));S.candidates=[...S.candidates,...markDuplicates(candidates,S.history,S.sheetRows)];showView('generate');renderPreview();alertUser('Lançamento manual adicionado à prévia.','success');}
   function uuid(){return root.crypto&&crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(16).slice(2)}`;}
-  async function submit(){if(S.busy)return;const submitted=S.candidates.filter(x=>x.selected).map(x=>({...x}));const groups=groupSelected(submitted);if(!groups.length)return;const endpoint=plain(S.config.endpoint)||DEFAULT_ENDPOINT;let pending;try{pending=JSON.parse(localStorage.getItem('pi-pending')||'null');}catch{}if(!pending||JSON.stringify(pending.rows)!==JSON.stringify(groups))pending={requestId:uuid(),rows:groups};localStorage.setItem('pi-pending',JSON.stringify(pending));setBusy(true);setSheetState('loading','Enviando lote...');try{const payload={action:'appendPoints',accessKey:S.config.accessKey||'',requestId:pending.requestId,responsible:S.user,rows:pending.rows};const result=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)}).then(r=>r.json());if(!result.ok)throw new Error(result.error||'A planilha recusou o lote.');const receipt={...result,author:S.user,sourceIds:[...new Set(submitted.map(x=>x.sourceId))],candidates:submitted,groups:pending.rows,createdAt:firebase.firestore.FieldValue.serverTimestamp()};await S.db.doc(CONFIG_PATH).collection('recibos').doc(pending.requestId).set(receipt);localStorage.removeItem('pi-pending');S.candidates=[];renderPreview();await loadHistory();setSheetState('ready','Enviado');alertUser(`Enviado para conferência na planilha. ${result.rowCount} linha(s), a partir da linha ${result.firstRow}.`,'success');}catch(error){setSheetState('error','Falha no envio');alertUser(error.message||'Falha no envio. O mesmo lote será reutilizado na próxima tentativa.','error');}finally{setBusy(false);}}
-  async function loadHistory(){const snap=await S.db.doc(CONFIG_PATH).collection('recibos').orderBy('createdAt','desc').limit(100).get();S.history=snap.docs.map(d=>({id:d.id,...d.data()}));$('pi-history').className='pi-list'+(S.history.length?'':' pi-empty');$('pi-history').innerHTML=S.history.length?S.history.map(x=>{const when=formatTimestamp(x.createdAt);return `<div class="pi-list-row"><div class="pi-list-row-lead"><div><strong>${esc(x.author||'—')}</strong><small>${(x.groups||[]).length} lançamento(s) · linhas ${x.firstRow||'—'}–${x.firstRow&&x.rowCount?x.firstRow+x.rowCount-1:'—'}${when?' · '+esc(when):''}</small></div></div><span class="pi-badge new">Enviado</span></div>`;}).join(''):'Nenhum envio registrado.';renderOverview();}
+  async function submit(){
+    if(S.busy)return;
+    const submitted=S.candidates.filter(x=>x.selected).map(x=>({...x}));
+    const groups=groupSelected(submitted);
+    if(!groups.length)return;
+    const endpoint=plain(S.config.endpoint)||DEFAULT_ENDPOINT;
+    let pending=readLocalJson('pi-pending',null);
+    if(!pending||JSON.stringify(pending.rows)!==JSON.stringify(groups))pending={requestId:uuid(),rows:groups};
+    writeLocalJson('pi-pending',pending);
+    setBusy(true);setSheetState('loading','Enviando lote...');
+    try{
+      const payload={action:'appendPoints',accessKey:S.config.accessKey||'',requestId:pending.requestId,responsible:S.user,rows:pending.rows};
+      const result=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)}).then(r=>r.json());
+      if(!result.ok)throw new Error(result.error||'A planilha recusou o lote.');
+      const localReceipt={id:pending.requestId,...result,author:S.user,sourceIds:[...new Set(submitted.map(x=>x.sourceId))],candidates:submitted,groups:pending.rows,createdAt:new Date().toISOString()};
+      const cached=readLocalJson('pi-recibos',[]);
+      writeLocalJson('pi-recibos',[localReceipt,...cached].slice(0,100));
+      try{
+        await S.db.doc(CONFIG_PATH).collection('recibos').doc(pending.requestId).set({...localReceipt,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+      }catch{}
+      localStorage.removeItem('pi-pending');
+      S.candidates=[];renderPreview();await loadHistory();
+      setSheetState('ready','Enviado');
+      alertUser(`Enviado para conferência na planilha. ${result.rowCount} linha(s), a partir da linha ${result.firstRow}.`,'success');
+    }catch(error){
+      setSheetState('error','Falha no envio');
+      alertUser(error.message||'Falha no envio. O mesmo lote será reutilizado na próxima tentativa.','error');
+    }finally{setBusy(false);}
+  }
+  async function loadHistory(){
+    let list=[];
+    try{
+      const snap=await S.db.doc(CONFIG_PATH).collection('recibos').orderBy('createdAt','desc').limit(100).get();
+      list=snap.docs.map(d=>({id:d.id,...d.data()}));
+    }catch{
+      list=readLocalJson('pi-recibos',[]);
+    }
+    S.history=list;
+    $('pi-history').className='pi-list'+(S.history.length?'':' pi-empty');
+    $('pi-history').innerHTML=S.history.length?S.history.map(x=>{const when=formatTimestamp(x.createdAt);return `<div class="pi-list-row"><div class="pi-list-row-lead"><div><strong>${esc(x.author||'—')}</strong><small>${(x.groups||[]).length} lançamento(s) · linhas ${x.firstRow||'—'}–${x.firstRow&&x.rowCount?x.firstRow+x.rowCount-1:'—'}${when?' · '+esc(when):''}</small></div></div><span class="pi-badge new">Enviado</span></div>`;}).join(''):'Nenhum envio registrado.';
+    renderOverview();
+  }
   function setBusy(value){S.busy=value;document.querySelectorAll('#pi-app main button,#pi-app main input,#pi-app main select,#pi-app main textarea').forEach(el=>el.disabled=value);$('pi-app').setAttribute('aria-busy',String(value));$('pi-generate').disabled=value;$('pi-submit').disabled=value||!S.candidates.some(x=>x.selected);}
   function toggleDrawer(open){const sb=$('pi-sidebar');if(sb)sb.classList.toggle('open',open);}
   function showView(name){
@@ -678,13 +739,55 @@
     $('pi-manual-category').onchange=fillManualLabels;
     $('pi-add-manual').onclick=addManual;
     $('pi-refresh-history').onclick=loadHistory;
-    $('pi-integration-form').onsubmit=async e=>{e.preventDefault();const before={endpoint:S.config.endpoint||''};const after={endpoint:plain($('pi-endpoint').value),accessKey:plain($('pi-access-key').value),updatedBy:S.user,updatedAt:firebase.firestore.FieldValue.serverTimestamp()};await S.db.doc(CONFIG_PATH).set(after,{merge:true});await audit('save-integration','root',before,{endpoint:after.endpoint});await loadConfig();alertUser('Integração salva.','success');};
-    $('pi-type-form').onsubmit=async e=>{e.preventDefault();const id=plain($('pi-type-id').value)||`${$('pi-type-category').value.toLowerCase()}-${slug($('pi-type-label').value)}`;const ref=S.db.doc(CONFIG_PATH).collection('tipos').doc(id),old=await ref.get(),after={category:$('pi-type-category').value,label:plain($('pi-type-label').value).toUpperCase(),active:true,updatedBy:S.user};await ref.set(after,{merge:true});await audit('save-type',id,old.exists?old.data():null,after);e.target.reset();await loadConfig();};
-    $('pi-types').onclick=async e=>{const edit=e.target.dataset.editType,toggle=e.target.dataset.toggleType;if(edit){const x=S.types.find(v=>v.id===edit);$('pi-type-id').value=x.id;$('pi-type-category').value=x.category;$('pi-type-label').value=x.label;}if(toggle){const x=S.types.find(v=>v.id===toggle),after={...x,active:x.active===false};delete after.id;await S.db.doc(CONFIG_PATH).collection('tipos').doc(toggle).set(after,{merge:true});await audit('toggle-type',toggle,x,after);await loadConfig();}};
-    $('pi-extra-form').onsubmit=async e=>{e.preventDefault();const nick=plain($('pi-extra-nick').value),id=slug(nick);if(!nick)return;await S.db.doc(CONFIG_PATH).collection('extra_nicks').doc(id).set({nick,active:true,updatedBy:S.user},{merge:true});await audit('add-extra',id,null,{nick});e.target.reset();await loadConfig();};
-    $('pi-extra-list').onclick=async e=>{const id=e.target.dataset.removeExtra;if(!id)return;const x=S.extras.find(v=>v.id===id);await S.db.doc(CONFIG_PATH).collection('extra_nicks').doc(id).set({active:false,updatedBy:S.user},{merge:true});await audit('remove-extra',id,x,{...x,active:false});await loadConfig();};
+    $('pi-integration-form').onsubmit=async e=>{
+      e.preventDefault();
+      const before={endpoint:S.config.endpoint||''};
+      const after={endpoint:plain($('pi-endpoint').value),accessKey:plain($('pi-access-key').value),updatedBy:S.user};
+      writeLocalJson('pi-config',after);
+      S.config={...S.config,...after};
+      try{await S.db.doc(CONFIG_PATH).set({...after,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});await audit('save-integration','root',before,{endpoint:after.endpoint});}catch{}
+      renderConfig();
+      alertUser('Integração salva.','success');
+    };
+    $('pi-type-form').onsubmit=async e=>{
+      e.preventDefault();
+      const id=plain($('pi-type-id').value)||`${$('pi-type-category').value.toLowerCase()}-${slug($('pi-type-label').value)}`;
+      const after={id,category:$('pi-type-category').value,label:plain($('pi-type-label').value).toUpperCase(),active:true,updatedBy:S.user};
+      try{const ref=S.db.doc(CONFIG_PATH).collection('tipos').doc(id),old=await ref.get();await ref.set(after,{merge:true});await audit('save-type',id,old.exists?old.data():null,after);}catch{}
+      const idx=S.types.findIndex(t=>t.id===id);
+      if(idx>=0)S.types[idx]=after;else S.types.push(after);
+      e.target.reset();renderConfig();
+    };
+    $('pi-types').onclick=async e=>{
+      const edit=e.target.dataset.editType,toggle=e.target.dataset.toggleType;
+      if(edit){const x=S.types.find(v=>v.id===edit);$('pi-type-id').value=x.id;$('pi-type-category').value=x.category;$('pi-type-label').value=x.label;}
+      if(toggle){
+        const x=S.types.find(v=>v.id===toggle),after={...x,active:x.active===false};
+        try{const payload={...after};delete payload.id;await S.db.doc(CONFIG_PATH).collection('tipos').doc(toggle).set(payload,{merge:true});await audit('toggle-type',toggle,x,payload);}catch{}
+        Object.assign(x,after);renderConfig();
+      }
+    };
   }
-  async function init(){try{if(!firebase.apps.length)firebase.initializeApp(FIREBASE_CONFIG);S.db=firebase.firestore();if(!firebase.auth().currentUser)await firebase.auth().signInAnonymously();await loadProfile();$('pi-user-name').textContent=S.user;$('pi-user-role').textContent=plain(S.profile.cargo)||'Responsável';setUserAvatar(S.user);await seed();await Promise.all([loadConfig(),loadHistory()]);setSheetState('ready','Pronta');bind();$('pi-source').dispatchEvent(new Event('change'));}catch(error){setSheetState('error','Indisponível');alertUser(error.message||'Não foi possível abrir a Central.','error');document.querySelector('main').innerHTML=`<div class="pi-panel pi-empty"><i class="fa-solid fa-lock"></i><strong>Acesso indisponível</strong><span>${esc(error.message)}</span></div>`;}finally{$('pi-loading').classList.add('done');}}
-  async function bootstrap(){mountShell();try{await loadDependencies();await init();}catch(error){const loading=document.getElementById('pi-loading');if(loading)loading.classList.add('done');const main=document.querySelector('main');if(main)main.innerHTML=`<div class="pi-panel pi-empty"><i class="fa-solid fa-triangle-exclamation"></i><strong>Falha ao carregar</strong><span>${esc(error.message)}</span></div>`;}}
+  async function init(){
+    try{
+      if(!firebase.apps.length)firebase.initializeApp(FIREBASE_CONFIG);
+      S.db=firebase.firestore();
+      try{if(!firebase.auth().currentUser)await firebase.auth().signInAnonymously();}catch{}
+      await loadUserInfo();
+      $('pi-user-name').textContent=S.user;
+      $('pi-user-role').textContent=plain(S.profile&&S.profile.cargo)||'Companhia dos Professores';
+      setUserAvatar(S.user);
+      await Promise.all([loadConfig(),loadHistory()]);
+      setSheetState('ready','Pronta');
+      bind();
+      $('pi-source').dispatchEvent(new Event('change'));
+    }catch(error){
+      setSheetState('error','Indisponível');
+      alertUser(error.message||'Não foi possível abrir a Central.','error');
+    }finally{
+      $('pi-loading').classList.add('done');
+    }
+  }
+  async function bootstrap(){mountShell();try{await loadDependencies();await init();}catch(error){const loading=document.getElementById('pi-loading');if(loading)loading.classList.add('done');alertUser(error.message||'Falha ao carregar dependências.','error');}}
   root.PontosInternos=api;if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bootstrap);else bootstrap();
 })(typeof window!=='undefined'?window:globalThis);
