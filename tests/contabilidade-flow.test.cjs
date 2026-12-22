@@ -26,6 +26,13 @@ window.ContabilidadeRequerimentos = {
     mensagensEntre:(topic,from,to)=>{ calls.push(['requirements',topic,from,to]); return new Promise(resolve=>{releaseRequirements=resolve;}); }
   }
 };
+let archivedEvents = [];
+window.ContabilidadeHistorico = {
+  read: async () => archivedEvents,
+  within: (events, start, end) => events.filter(item => item.dia >= start && item.dia <= end),
+  combine: (archived, recent) => [...archived, ...recent],
+  save: async () => 0
+};
 window.fetch = async url => {
   calls.push('nexus');
   assert.match(String(url), /nexus\.nexusdevrcc\.workers\.dev/);
@@ -34,6 +41,15 @@ window.fetch = async url => {
 window.eval(fs.readFileSync(path.join(__dirname,'..','contabilidade2.js'),'utf8'));
 window.eval(fs.readFileSync(path.join(__dirname,'..','contabilidade.js'),'utf8'));
 const tick = () => new Promise(resolve=>setTimeout(resolve,0));
+const settleSources = async () => {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    await tick();
+    const requirements = window.document.getElementById('requirements-status').dataset.state;
+    const nexus = window.document.getElementById('requirements-nexus-status').dataset.state;
+    if (requirements !== 'loading' && ['ready','error'].includes(nexus) && !window.document.getElementById('sync-requirements').disabled) return;
+  }
+  assert.fail('as fontes não terminaram de carregar');
+};
 
 (async()=>{
   await tick();
@@ -48,7 +64,7 @@ const tick = () => new Promise(resolve=>setTimeout(resolve,0));
   const event = { nick:'Ana', chave:'ANA', grupo:'licenca', tipo:'licenca', dia:day(2026,11,2), post:'123' };
   const transfer = { nick:'Ana', chave:'ANA', grupo:'conta', tipo:'transferencia', nickAntigo:'Ana', nickNovo:'NovaAna', dia:day(2026,11,3), post:'456' };
   releaseRequirements({ mensagens:[{ events:[event,transfer] }], inicioTopico:day(2026,10,1), semData:0 });
-  await tick(); await tick();
+  await settleSources();
   assert.equal(calls.includes('nexus'), true);
   assert.equal(window.document.querySelector('#view-professores .process-role').disabled, false);
   const browserButton = window.document.getElementById('requirements-browser-button');
@@ -99,7 +115,7 @@ const tick = () => new Promise(resolve=>setTimeout(resolve,0));
   window.document.getElementById('period-end').dispatchEvent(new window.Event('change'));
   await tick();
   releaseRequirements({ mensagens:[{ events:[event,transfer] }], inicioTopico:day(2026,10,1), semData:0 });
-  await tick(); await tick();
+  await settleSources();
   window.document.querySelector('#view-professores .role-input').value = 'Nick\tCRO\tCAC\tCAP\tACL\nNovaAna\t0\t0\t0\t0';
   window.document.querySelector('#view-professores .process-role').click();
   assert.match(window.document.querySelector('#toast-container .toast:last-child span').textContent,/nick para esta semana é Ana; no ranking está NovaAna/);
@@ -111,16 +127,27 @@ const tick = () => new Promise(resolve=>setTimeout(resolve,0));
   window.document.getElementById('sync-requirements').click();
   await tick();
   releaseRequirements({ mensagens:[{ events:[event,transfer] }], inicioTopico:day(2026,10,15), semData:0 });
-  await tick(); await tick();
+  await settleSources();
   assert.match(window.document.getElementById('requirements-status').textContent,/a partir de 15\/11\/2026; verifique manualmente/);
   assert.match(window.document.getElementById('requirements-browser-summary').textContent,/a partir de 15\/11\/2026; verifique manualmente/);
   assert.equal(window.document.querySelector('#view-professores .process-role').disabled,true);
+  archivedEvents = [
+    { id:'arquivo-antigo', nick:'Arquivo', chave:'ARQUIVO', grupo:'nota', tipo:'nota', dia:day(2026,9,1), post:'100' },
+    { id:'arquivo-novembro', nick:'Arquivo', chave:'ARQUIVO', grupo:'nota', tipo:'nota', dia:day(2026,10,2), post:'101' }
+  ];
+  window.document.getElementById('sync-requirements').click();
+  await tick();
+  releaseRequirements({ mensagens:[{ events:[event,transfer] }], inicioTopico:day(2026,10,15), semData:0 });
+  await settleSources();
+  assert.equal(window.document.querySelector('#view-professores .process-role').disabled,false,'histórico da planilha cobre o início da janela após limpeza do tópico');
+  assert.match(window.document.getElementById('requirements-status').textContent,/1 eventos? da planilha nesta janela/);
+  archivedEvents = [];
   nexusRows = [...nexusRows,{ values:['Software','Professor(a)','01/11/2026'] }];
   window.document.getElementById('sync-requirements').click();
   await tick();
   const software = { nick:'Software', chave:'SOFTWARE', grupo:'entrada', tipo:'entrada', dia:day(2026,11,2), post:'777' };
   releaseRequirements({ mensagens:[{ events:[event,transfer,software] }], inicioTopico:day(2026,10,1), semData:0 });
-  await tick(); await tick();
+  await settleSources();
   window.document.querySelector('#view-professores .role-input').value = 'Nick\tCRO\tCAC\tCAP\tACL\nSoftvare\t0\t0\t0\t0';
   window.document.querySelector('#view-professores .role-input').dispatchEvent(new window.Event('input'));
   assert.match(window.document.querySelector('#view-professores .nickname-transfer-note').textContent,/no requerimento e na NexusList consta Software; no ranking está Softvare/i);
@@ -138,7 +165,7 @@ const tick = () => new Promise(resolve=>setTimeout(resolve,0));
     { nick:'Expulso', chave:'EXPULSO', grupo:'saida', tipo:'expulsao', cargo:'Professor(a)', dia:day(2026,11,2), post:'892' }
   ];
   releaseRequirements({ mensagens:[{ events:[event,transfer,software,...departures] }], inicioTopico:day(2026,10,1), semData:0 });
-  await tick(); await tick();
+  await settleSources();
   window.document.querySelector('#view-graduadores .role-input').value = 'NICK\tGRADUAÇÃO I\tGRADUAÇÃO II\nrenanBRss\t1\t0\nSemMeta\t0\t0';
   window.document.querySelector('#view-graduadores .process-role').click();
   const graduatorRows = [...window.document.querySelectorAll('#view-graduadores .result-table tbody tr')];

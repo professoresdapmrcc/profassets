@@ -53,7 +53,7 @@
     warnings: [], reviewIds: [], posting: false,
     highlightCandidates: [], highlightPosting: false,
     bootToken: 0, nexusToken: 0, confirmedTransfers:new Map(), pendingTransfer:null,
-    requirements: { phase:'idle', events:[], scanned:0, key:'', error:'', partial:false, token:0, manualKey:'', byRoot:new Map(), licenses:new Map(), root:null, nickKey:null }
+    requirements: { phase:'idle', events:[], scanned:0, archived:0, saved:0, backupError:'', topicError:'', key:'', error:'', partial:false, token:0, manualKey:'', byRoot:new Map(), licenses:new Map(), root:null, nickKey:null }
   };
 
   const $ = id => document.getElementById(id);
@@ -151,16 +151,16 @@
     $('requirements-window').textContent = period ? `${period.startText} a ${period.endText}` : 'Confira as datas do período';
     const messages = {
       idle: 'A leitura começa automaticamente ao abrir a ferramenta.',
-      loading: 'Lendo as páginas do tópico…',
-      ready: `${info.scanned} mensagens lidas · ${info.events.length} eventos identificados.`,
-      partial: info.earlyMissing && info.firstAvailable ? `Dados dos requerimentos coletados a partir de ${info.firstAvailable}; verifique manualmente os anteriores.` : 'Leitura parcial: algumas mensagens não têm data legível. Verifique manualmente.',
-      error: `Não foi possível conferir o tópico: ${info.error}`
+      loading: 'Lendo o histórico da planilha e as páginas recentes do tópico…',
+      ready: `${info.archived} eventos da planilha nesta janela · ${info.scanned} mensagens recentes · ${info.events.length} eventos reunidos.`,
+      partial: `${info.events.length} eventos reunidos. ${info.backupError ? `Histórico da planilha indisponível: ${info.backupError} ` : ''}${info.topicError ? `Tópico indisponível: ${info.topicError} ` : ''}${info.earlyMissing && info.firstAvailable ? `Dados coletados a partir de ${info.firstAvailable}; verifique manualmente os anteriores.` : 'Confira a cobertura antes de gerar a consulta.'}`,
+      error: `Não foi possível conferir os requerimentos: ${info.error}`
     };
     status.dataset.state = info.phase;
     status.textContent = messages[info.phase] || messages.idle;
     $('requirements-manual').checked = Boolean(period && info.manualKey === period.key);
     const relevant = info.events.filter(event => event.nick && ['entrada','saida','cargo','conta','licenca'].includes(event.grupo) && !event.cancelado && !event.riscado);
-    log.innerHTML = relevant.slice(-12).reverse().map(event => `<a href="${esc(event.url || `/t${CONFIG.requirementsTopicId}-`)}" target="_blank" rel="noopener"><span>${esc(event.nick)} <small>${esc(event.tipo)}</small></span><time>${esc(event.dayText || '')}</time></a>`).join('') || (info.phase === 'ready' ? '<p>Nenhuma movimentação identificada neste intervalo.</p>' : '');
+    log.innerHTML = relevant.sort((a,b) => (b.dia ?? -Infinity) - (a.dia ?? -Infinity)).slice(0,12).map(event => `<a href="${esc(event.url || `/t${CONFIG.requirementsTopicId}-`)}" target="_blank" rel="noopener"><span>${esc(event.nick)} <small>${esc(event.tipo)}</small></span><time>${esc(event.dayText || '')}</time></a>`).join('') || (info.phase === 'ready' ? '<p>Nenhuma movimentação identificada neste intervalo.</p>' : '');
     renderRequirementsBrowser();
   }
 
@@ -177,14 +177,13 @@
     const stateName = info.phase === 'partial' ? 'error' : info.phase;
     button.dataset.state = stateName;
     button.querySelector('i').className = `ti ${info.phase === 'loading' ? 'ti-loader-2' : info.phase === 'ready' ? 'ti-circle-check' : 'ti-alert-circle'}`;
-    $('requirements-browser-label').textContent = info.phase === 'ready' ? `${identified.length} identificados` : info.phase === 'partial' ? `${identified.length} · leitura parcial` : info.phase === 'error' ? 'Leitura indisponível' : 'Lendo tópico…';
+    $('requirements-browser-label').textContent = info.phase === 'ready' ? `${identified.length} identificados` : info.phase === 'partial' ? `${identified.length} · leitura parcial` : info.phase === 'error' ? 'Leitura indisponível' : 'Lendo histórico…';
     const summary = $('requirements-browser-summary');
     summary.dataset.state = info.phase;
-    summary.textContent = info.phase === 'partial' && info.earlyMissing && info.firstAvailable
-      ? `Dados dos requerimentos coletados a partir de ${info.firstAvailable}; verifique manualmente os anteriores.`
-      : info.phase === 'ready' ? `${info.scanned} mensagens lidas; ${identified.length} requerimentos com nickname identificados.`
-      : info.phase === 'partial' ? `${info.scanned} mensagens lidas, mas algumas datas não puderam ser confirmadas. Verifique manualmente.`
-      : info.phase === 'error' ? `Leitura indisponível: ${info.error}` : 'Aguardando a leitura do tópico.';
+    summary.textContent = info.phase === 'ready'
+      ? `${info.archived} eventos dos últimos dois meses recuperados da planilha; ${info.scanned} mensagens recentes examinadas; ${identified.length} requerimentos com nickname identificados.`
+      : info.phase === 'partial' ? `Leitura parcial: ${info.backupError || info.topicError || (info.earlyMissing && info.firstAvailable ? `dados coletados a partir de ${info.firstAvailable}; verifique manualmente os anteriores` : 'algumas datas não puderam ser confirmadas; confira manualmente')}.`
+      : info.phase === 'error' ? `Leitura indisponível: ${info.error}` : 'Aguardando a leitura do histórico e do tópico.';
     const type = $('requirements-browser-type'), selected = type.value;
     const types = [...new Set(identified.map(event => event.tipo))].sort((a,b) => a.localeCompare(b,'pt-BR'));
     const names = window.ContabilidadeRequerimentos?.nucleo?.NOME_TIPO || {};
@@ -209,6 +208,7 @@
   }
 
   let readerPromise;
+  let backupReaderPromise;
   function loadRequirementsReader() {
     if (window.ContabilidadeRequerimentos) return Promise.resolve(window.ContabilidadeRequerimentos);
     if (!readerPromise) readerPromise = new Promise((resolve, reject) => {
@@ -221,22 +221,54 @@
     return readerPromise;
   }
 
+  function loadBackupReader() {
+    if (window.ContabilidadeHistorico) return Promise.resolve(window.ContabilidadeHistorico);
+    if (!backupReaderPromise) backupReaderPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = new URL('contabilidade-historico.js', assetBase).href;
+      script.onload = () => window.ContabilidadeHistorico ? resolve(window.ContabilidadeHistorico) : reject(new Error('Leitor do histórico indisponível.'));
+      script.onerror = () => reject(new Error('Não foi possível carregar o leitor do histórico.'));
+      document.head.append(script);
+    }).catch(error => { backupReaderPromise = null; throw error; });
+    return backupReaderPromise;
+  }
+
   async function syncRequirements() {
     const period = historyPeriod(), info = state.requirements;
     const token = ++info.token;
     if (!period || period.end < period.start) { info.phase = 'error'; info.error = 'período inválido ou futuro'; renderRequirements(); updateWarningCounts(); return; }
-    info.phase = 'loading'; info.events = []; info.scanned = 0; info.key = period.key; info.error = ''; info.byRoot = new Map(); info.licenses = new Map(); info.root = null;
+    info.phase = 'loading'; info.events = []; info.scanned = 0; info.archived = 0; info.saved = 0; info.backupError = ''; info.topicError = '';
+    info.key = period.key; info.error = ''; info.byRoot = new Map(); info.licenses = new Map(); info.root = null;
     renderRequirements(); updateWarningCounts();
     const button = $('sync-requirements'); if (!button.disabled) setBusy(button, true, 'Lendo…');
     try {
       if (!/(^|\.)policiarcc\.com$/i.test(location.hostname)) throw new Error('Abra a ferramenta dentro do fórum Polícia RCC.');
       const { nucleo, forum } = await loadRequirementsReader();
-      forum.esquecer();
       const day = date => nucleo.dia(date.getFullYear(), date.getMonth(), date.getDate());
-      const result = await forum.mensagensEntre(CONFIG.requirementsTopicId, day(period.start), day(period.end));
+      const startDay = day(period.start), endDay = day(period.end);
+      let backup = null, archived = [], archiveStart = Infinity;
+      try {
+        backup = await loadBackupReader();
+        const allArchived = await backup.read();
+        archived = backup.within(allArchived, startDay, endDay);
+        archiveStart = allArchived.reduce((first, event) => Math.min(first, event.dia), Infinity);
+      }
+      catch (error) { info.backupError = error.message || String(error); }
       if (token !== info.token) return;
-      if (!result.mensagens.length) throw new Error('Nenhuma mensagem foi encontrada; confira o acesso ao tópico.');
-      const events = result.mensagens.flatMap(message => nucleo.eventosDaMensagem(message));
+      forum.esquecer();
+      let result;
+      try { result = await forum.mensagensEntre(CONFIG.requirementsTopicId, startDay, endDay); }
+      catch (error) { info.topicError = error.message || String(error); result = { mensagens:[], inicioTopico:null, semData:0 }; }
+      if (token !== info.token) return;
+      if (!result.mensagens.length && !archived.length && info.backupError) throw new Error(info.topicError || info.backupError);
+      const recent = result.mensagens.flatMap(message => nucleo.eventosDaMensagem(message));
+      const recentRaw = recent.map(event => JSON.parse(JSON.stringify(event)));
+      if (backup && !info.backupError) {
+        try { info.saved = await backup.save(recentRaw, archived); }
+        catch (error) { info.backupError = error.message || String(error); }
+      }
+      if (token !== info.token) return;
+      const events = backup ? backup.combine(archived, recent) : [...new Map([...archived, ...recent].map(event => [event.id, event])).values()];
       nucleo.marcarCancelamentos(events);
       nucleo.movimentos(events);
       events.forEach(event => { event.dayText = numericDay(event.dia); });
@@ -251,10 +283,11 @@
         info.byRoot.get(root).push(event);
       });
       info.byRoot.forEach(list => list.sort((a,b) => ((a.dataCampo ?? a.dia) - (b.dataCampo ?? b.dia)) || String(a.post).localeCompare(String(b.post), undefined, { numeric:true })));
-      info.events = events; info.scanned = result.mensagens.length;
-      info.firstAvailable = numericDay(result.inicioTopico);
-      info.earlyMissing = result.inicioTopico != null && result.inicioTopico > day(period.start);
-      info.partial = result.inicioTopico == null || info.earlyMissing || result.semData > 0;
+      info.events = events; info.scanned = result.mensagens.length; info.archived = archived.length;
+      const first = Math.min(archiveStart, result.inicioTopico ?? Infinity);
+      info.firstAvailable = Number.isFinite(first) ? numericDay(first) : '';
+      info.earlyMissing = !Number.isFinite(first) || first > startDay;
+      info.partial = Boolean(info.backupError || info.topicError || info.earlyMissing || result.semData > 0);
       info.phase = info.partial ? 'partial' : 'ready';
       if (info.partial) toast('A leitura dos requerimentos está incompleta. Confira as movimentações antes de gerar a consulta.', 'warning');
     } catch (error) {
@@ -283,7 +316,15 @@
 
   function updateSourceControls() {
     const ready = sourcesReady();
-    document.querySelectorAll('.process-role').forEach(button => { button.disabled = !ready; });
+    const reason = state.loadingSources ? 'Aguarde a leitura das fontes.'
+      : !historyPeriod() ? 'Confira as datas do período em Configurações.'
+      : !historyReady() && state.requirements.manualKey !== historyPeriod().key ? 'Requerimentos incompletos. Confira a cobertura em Configurações.'
+      : !state.nexusReady && state.requirements.manualKey !== historyPeriod().key ? 'NexusList indisponível. Confira as fontes em Configurações.' : '';
+    document.querySelectorAll('.process-role').forEach(button => {
+      button.disabled = !ready;
+      const note = button.parentElement.querySelector('.source-gate-note');
+      if (note) { note.hidden = ready; note.textContent = reason; }
+    });
     document.querySelectorAll('.publish-highlights').forEach(button => { button.disabled = !ready || weeklyHighlightCandidates().length < 2; });
     updateWarningCounts();
     const nexus = $('requirements-nexus-status');

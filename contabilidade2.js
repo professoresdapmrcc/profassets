@@ -272,6 +272,7 @@
     </label>
 
     <div class="form-actions">
+      <small class="source-gate-note" role="status" hidden></small>
       <button class="primary-button process-role" type="button">
         <i class="ti ti-sparkles"></i> Gerar consulta
       </button>
@@ -388,8 +389,8 @@
       const view = document.createElement('section');
       view.id = 'view-configuracoes'; view.className = 'view'; view.hidden = true;
       view.innerHTML = `<header class="hero compact-hero"><div><p class="eyebrow">Fontes da consulta</p><h1>Configurações.</h1><p>Confira as fontes usadas na classificação semanal.</p></div></header>
-        <section class="panel"><header class="panel-header"><div><p class="eyebrow">Fontes oficiais</p><h2>Preparação da consulta</h2><p>Primeiro são lidos os requerimentos do mês da semana e do mês anterior. Depois, a NexusList confirma os dados funcionais.</p></div><div class="panel-actions"><button id="sync-requirements" class="secondary-button" type="button"><i class="ti ti-refresh"></i> Atualizar fontes</button></div></header>
-          <div class="requirements-source"><span><small>Fonte</small><a href="/t${topicId}-" target="_blank" rel="noopener">Tópico ${topicId} · Requerimentos da Companhia</a></span><span><small>Janela da leitura</small><strong id="requirements-window">Aguardando período</strong></span></div>
+        <section class="panel"><header class="panel-header"><div><p class="eyebrow">Fontes oficiais</p><h2>Preparação da consulta</h2><p>O tópico fornece os requerimentos atuais e a planilha preserva o histórico dos últimos dois meses. Depois, a NexusList confirma os dados funcionais.</p></div><div class="panel-actions"><button id="sync-requirements" class="secondary-button" type="button"><i class="ti ti-refresh"></i> Atualizar fontes</button></div></header>
+          <div class="requirements-source"><span><small>Fontes</small><a href="/t${topicId}-" target="_blank" rel="noopener">Tópico ${topicId} · Requerimentos da Companhia</a><a href="https://docs.google.com/spreadsheets/d/1zPFqb5rBoGCMRvEwB2bPtExkeIDfGfcgfnz_LBmfYsE/edit?gid=273410311" target="_blank" rel="noopener">Planilha · Histórico de requerimentos</a></span><span><small>Janela da leitura</small><strong id="requirements-window">Aguardando período</strong></span></div>
           <div id="requirements-status" class="requirements-status" role="status" aria-live="polite"></div>
           <div id="requirements-nexus-status" class="requirements-status" role="status" aria-live="polite">NexusList: aguardando a leitura dos requerimentos.</div>
           <label class="requirements-manual"><input id="requirements-manual" type="checkbox"><span>Conferi manualmente as fontes deste período. Liberar a consulta se alguma leitura falhar.</span></label>
@@ -401,12 +402,12 @@
       statusButton.id = 'requirements-browser-button'; statusButton.className = 'source-state requirements-browser-button';
       statusButton.type = 'button'; statusButton.dataset.state = 'loading';
       statusButton.setAttribute('aria-label','Abrir requerimentos lidos');
-      statusButton.innerHTML = '<i class="ti ti-loader-2"></i><span><small>Requerimentos</small><strong id="requirements-browser-label">Lendo tópico…</strong></span>';
+      statusButton.innerHTML = '<i class="ti ti-loader-2"></i><span><small>Requerimentos</small><strong id="requirements-browser-label">Lendo histórico…</strong></span>';
       document.getElementById('nexus-state').after(statusButton);
 
       const browser = document.createElement('dialog');
       browser.id = 'requirements-browser-dialog'; browser.className = 'dialog requirements-browser-dialog';
-      browser.innerHTML = `<div class="dialog-card"><header><div><p class="eyebrow">Tópico oficial</p><h2>Requerimentos lidos</h2><p>Pesquise os movimentos identificados e abra a postagem original para conferir.</p></div><button class="icon-button" type="button" data-close="requirements-browser-dialog" aria-label="Fechar"><i class="ti ti-x"></i></button></header>
+      browser.innerHTML = `<div class="dialog-card"><header><div><p class="eyebrow">Tópico e histórico</p><h2>Requerimentos lidos</h2><p>Pesquise os movimentos identificados e abra a postagem original para conferir.</p></div><button class="icon-button" type="button" data-close="requirements-browser-dialog" aria-label="Fechar"><i class="ti ti-x"></i></button></header>
         <div class="dialog-body"><div id="requirements-browser-summary" class="requirements-browser-summary" role="status"></div><div class="requirements-browser-filters"><label><span>Nickname</span><input id="requirements-browser-search" type="search" placeholder="Buscar nick antigo ou novo"></label><label><span>Tipo</span><select id="requirements-browser-type"><option value="">Todos os tipos</option></select></label><label><span>Desde</span><input id="requirements-browser-from" type="date"></label><label><span>Até</span><input id="requirements-browser-to" type="date"></label></div><div id="requirements-browser-count" class="requirements-browser-count"></div><div id="requirements-browser-results" class="requirements-browser-results"></div><button id="requirements-browser-more" class="secondary-button requirements-browser-more" type="button" hidden>Mostrar mais</button></div>
         <footer><button class="secondary-button" type="button" data-close="requirements-browser-dialog">Fechar</button><a class="primary-button" href="/t${topicId}-" target="_blank" rel="noopener">Abrir tópico completo <i class="ti ti-external-link"></i></a></footer></div>`;
       document.body.append(browser);
