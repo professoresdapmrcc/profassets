@@ -18,14 +18,14 @@
     ['D','MINISTRAÇÃO DE AULA GERAL'],['D','PRESENÇA EM REUNIÃO GERAL'],['D','PRESENÇA EM EVENTO INTERNO'],['D','QUEBRA DE RECORDE'],['D','ADVERTÊNCIA INTERNA'],['D','ADVERTÊNCIA EM GRUPO INTERNO'],['D','NOTIFICAÇÃO NA COMPANHIA'],['D','NOTIFICAÇÃO EM GRUPO INTERNO']
   ];
   const SOURCES = [
-    { id:'professores', name:'Professores', subtitle:'Desempenho semanal', icon:'https://i.imgur.com/qo4A3pE.png', kind:'paste', threshold:100, metaLabel:'META CUMPRIDA (PROFESSOR)', negativeLabel:'META NEGATIVA (PROFESSOR)', highlightLabel:'DESTAQUE (PROFESSOR)', highlightCount:2 },
-    { id:'coordenadores', name:'Coordenadores', subtitle:'Desempenho semanal', icon:'https://i.imgur.com/QWO6Xp6.png', kind:'paste', threshold:100, metaLabel:'META CUMPRIDA (COORDENADOR)', negativeLabel:'META NEGATIVA (COORDENADOR)', highlightLabel:'DESTAQUE (COORDENADOR)', highlightCount:1 },
-    { id:'graduadores', name:'Graduadores', subtitle:'Desempenho semanal', icon:'https://i.imgur.com/kATBRii.png', kind:'paste', threshold:2, metaLabel:'META CUMPRIDA (GRADUADOR)', negativeLabel:'META NEGATIVA (GRADUADOR)', highlightLabel:'DESTAQUE (GRADUADOR)', highlightCount:1 },
-    { id:'estagiarios', name:'Estagiários', subtitle:'Desempenho · Cargo', icon:'https://i.imgur.com/1FYAuIB.png', kind:'paste', roleFilter:'estagi', metaLabel:'META CUMPRIDA (ESTAGIÁRIO)', negativeLabel:'META NEGATIVA (ESTAGIÁRIO)' },
-    { id:'conselheiros', name:'Conselheiros', subtitle:'Grupo interno · Cargo', icon:'https://i.imgur.com/exvpHYK.png', kind:'paste', roleFilter:'conselh', metaLabel:'META CUMPRIDA (GRUPO INTERNO)', negativeLabel:'META NEGATIVA (GRUPO INTERNO)' },
-    { id:'da', name:'Dept. de Aplicação', subtitle:'Grupo interno', icon:'https://i.imgur.com/UJK6OMy.png', kind:'paste', metaLabel:'META CUMPRIDA (GRUPO INTERNO)', negativeLabel:'META NEGATIVA (GRUPO INTERNO)', highlightLabel:'DESTAQUE (DA)', highlightCount:1 },
-    { id:'cdc', name:'Comissão de Desen. Cultural', subtitle:'Grupo interno', icon:'https://i.imgur.com/zoZd4cx.png', kind:'paste', metaLabel:'META CUMPRIDA (GRUPO INTERNO)', negativeLabel:'META NEGATIVA (GRUPO INTERNO)' },
-    { id:'spp', name:'Serv. de Proteção dos Professores', subtitle:'Grupo interno', icon:'https://i.imgur.com/PKT80Qg.png', kind:'paste', metaLabel:'META CUMPRIDA (GRUPO INTERNO)', negativeLabel:'META NEGATIVA (GRUPO INTERNO)' },
+    { id:'professores', name:'Professores', subtitle:'Desempenho semanal', icon:'https://i.imgur.com/qo4A3pE.png', kind:'weekly', threshold:100, metaLabel:'META CUMPRIDA (PROFESSOR)', negativeLabel:'META NEGATIVA (PROFESSOR)', highlightLabel:'DESTAQUE (PROFESSOR)', highlightCount:2 },
+    { id:'coordenadores', name:'Coordenadores', subtitle:'Desempenho semanal', icon:'https://i.imgur.com/QWO6Xp6.png', kind:'weekly', threshold:100, metaLabel:'META CUMPRIDA (COORDENADOR)', negativeLabel:'META NEGATIVA (COORDENADOR)', highlightLabel:'DESTAQUE (COORDENADOR)', highlightCount:1 },
+    { id:'graduadores', name:'Graduadores', subtitle:'Desempenho semanal', icon:'https://i.imgur.com/kATBRii.png', kind:'weekly', threshold:2, metaLabel:'META CUMPRIDA (GRADUADOR)', negativeLabel:'META NEGATIVA (GRADUADOR)', highlightLabel:'DESTAQUE (GRADUADOR)', highlightCount:1 },
+    { id:'estagiarios', name:'Estagiários', subtitle:'Desempenho · Cargo', icon:'https://i.imgur.com/1FYAuIB.png', kind:'weekly', roleFilter:'estagi', metaLabel:'META CUMPRIDA (ESTAGIÁRIO)', negativeLabel:'META NEGATIVA (ESTAGIÁRIO)' },
+    { id:'conselheiros', name:'Conselheiros', subtitle:'Grupo interno · Cargo', icon:'https://i.imgur.com/exvpHYK.png', kind:'groupweekly', roleFilter:'conselh', metaLabel:'META CUMPRIDA (GRUPO INTERNO)', negativeLabel:'META NEGATIVA (GRUPO INTERNO)' },
+    { id:'da', name:'Dept. de Aplicação', subtitle:'Grupo interno', icon:'https://i.imgur.com/UJK6OMy.png', kind:'groupweekly', metaLabel:'META CUMPRIDA (GRUPO INTERNO)', negativeLabel:'META NEGATIVA (GRUPO INTERNO)', highlightLabel:'DESTAQUE (DA)', highlightCount:1 },
+    { id:'cdc', name:'Comissão de Desen. Cultural', subtitle:'Grupo interno', icon:'https://i.imgur.com/zoZd4cx.png', kind:'groupweekly', metaLabel:'META CUMPRIDA (GRUPO INTERNO)', negativeLabel:'META NEGATIVA (GRUPO INTERNO)' },
+    { id:'spp', name:'Serv. de Proteção dos Professores', subtitle:'Grupo interno', icon:'https://i.imgur.com/PKT80Qg.png', kind:'groupweekly', metaLabel:'META CUMPRIDA (GRUPO INTERNO)', negativeLabel:'META NEGATIVA (GRUPO INTERNO)' },
     { id:'propostas', name:'Propostas', subtitle:'Votação do Conselho', icon:'', faIcon:'fa-solid fa-scale-balanced', kind:'proposals' }
   ];
 
@@ -34,6 +34,7 @@
   function normalizeNick(value) { return normalizeText(value); }
   function slug(value) { return normalizeText(value).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''); }
   function splitNicks(value) { return plain(value).split(/\r?\n|\s+\/\s+/).map(plain).filter(Boolean); }
+  function extractSheetId(value) { const raw = plain(value); const match = raw.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/); return match ? match[1] : raw; }
   function selectHighlights(rows, limit) { return rows.map((row,index)=>({...row,__index:index})).sort((a,b)=>(Number(b.score)||0)-(Number(a.score)||0)||a.__index-b.__index).slice(0,Math.max(0,limit)).map(({__index,...row})=>row); }
   function duplicateKey(entry) { return [entry.sourceId,entry.periodId,entry.category,normalizeText(entry.label),normalizeNick(entry.nick)].join('|'); }
   function approximateKey(entry) { return [entry.category,normalizeText(entry.label),normalizeNick(entry.nick)].join('|'); }
@@ -55,12 +56,12 @@
   }
   function findHeader(rows, aliases) { for(let r=0;r<Math.min(rows.length,30);r++){ const norm=rows[r].map(normalizeText); const indexes={}; Object.entries(aliases).forEach(([key,names])=>{indexes[key]=norm.findIndex(v=>names.some(name=>v===normalizeText(name)||v.includes(normalizeText(name))));}); if(indexes.nick>=0&&(indexes.score>=0||indexes.status>=0))return {row:r,indexes}; } return null; }
   function parsePerformanceRows(rows, source, periodId) {
-    const header=findHeader(rows,{nick:['nickname','nick','militar','membro','nome'],score:['pontuação','pontuacao','pontos','total'],status:['situação','situacao','status','resultado']});
+    const header=findHeader(rows,{nick:['nickname','nick','militar','membro','nome'],score:['pontuação','pontuacao','pontos','total','total (%)'],status:['situação','situacao','status','resultado']});
     if(!header) throw new Error('A estrutura da fonte mudou: não encontrei as colunas de nick e desempenho.');
-    const records=rows.slice(header.row+1).map((row,index)=>({nick:plain(row[header.indexes.nick]),score:Number(plain(row[header.indexes.score]).replace(',','.'))||0,status:normalizeText(row[header.indexes.status]),index})).filter(r=>r.nick&&!['nickname','nick','militar','membro','nome'].includes(normalizeText(r.nick)));
+    const records=rows.slice(header.row+1).map((row,index)=>({nick:plain(row[header.indexes.nick]),score:toNumber(row[header.indexes.score]),status:normalizeText(row[header.indexes.status]),index})).filter(r=>r.nick&&!['nickname','nick','militar','membro','nome','total'].includes(normalizeText(r.nick))&&(r.status||r.score>0));
     if(!records.length) return [];
-    const passed=records.filter(r=>r.status?/(cumpr|aprov|positivo|ating)/.test(r.status):r.score>=Number(source.threshold||1));
-    const failed=records.filter(r=>r.status?/(nao cumpr|reprov|negativo|nao ating)/.test(r.status):r.score<Number(source.threshold||1));
+    const passed=records.filter(r=>r.status?/(cumpr|aprov|positivo|ating|regular|excelente|otimo|destaque|melhor)/.test(r.status):r.score>=Number(source.threshold||1));
+    const failed=records.filter(r=>r.status?/(nao cumpr|reprov|negativo|nao ating|irregular)/.test(r.status):r.score<Number(source.threshold||1));
     const candidates=[]; const base={sourceId:source.id,sourceName:source.name,periodId:periodId||'latest',category:'C'};
     passed.forEach(r=>candidates.push({...base,nick:r.nick,label:source.metaLabel,score:r.score}));
     failed.forEach(r=>candidates.push({...base,nick:r.nick,label:source.negativeLabel,score:r.score}));
@@ -70,81 +71,124 @@
   const MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   const MONTH_TOKENS={Janeiro:['jan','janeiro'],Fevereiro:['fev','fevereiro'],Março:['mar','marco'],Abril:['abr','abril'],Maio:['mai','maio'],Junho:['jun','junho'],Julho:['jul','julho'],Agosto:['ago','agosto'],Setembro:['set','setembro'],Outubro:['out','outubro'],Novembro:['nov','novembro'],Dezembro:['dez','dezembro']};
   function toNumber(value){const number=Number(plain(value).replace('%','').replace(',','.'));return Number.isFinite(number)?number:0;}
-  function parsePerformanceWeeks(csv,source,month){
-    const rows=parseCsv(csv),header=rows[0]||[],metrics=source.metrics||[];
-    const starts=header.map((cell,index)=>({cell,index})).filter(({cell,index})=>/nick/i.test(cell)&&normalizeText(header[index+1])===normalizeText(metrics[0]));
-    if(!starts.length)throw new Error(`A estrutura da fonte ${source.name} mudou: os blocos semanais não foram encontrados.`);
-    const tokens=MONTH_TOKENS[month]||[];
-    return starts.map(({cell,index},weekIndex)=>{
-      const label=plain(cell.replace(/nick/gi,'').replace(/\s+/g,' '))||`Semana ${weekIndex+1}`;
-      const entries=rows.slice(1).flatMap(row=>{const nick=plain(row[index]);if(!nick||normalizeText(nick)==='total')return[];const totalIndex=index+1+metrics.length,total=plain(row[totalIndex]);return[{nick,total,totalValue:toNumber(total),status:plain(row[totalIndex+1])||'Sem classificação',motivo:plain(row[totalIndex+2])}];});
-      return{id:`${month}-${weekIndex}-${slug(label)}`,label,month,entries};
-    }).filter(week=>week.entries.length>0&&(!tokens.length||tokens.some(token=>new RegExp(`\\b${token}\\b`,'i').test(normalizeText(week.label)))));
+
+  function dateFromCells(cells){
+    const text=cells.map(plain).filter(Boolean).join(' ').replace(/\s+/g,' ');
+    const full=text.match(/\d{1,2}\s+(?:de\s+)?[A-Za-zÀ-ÿ.]+\s+(?:de\s+)?\d{4}\s+(?:a|A|até|-)\s+\d{1,2}\s+(?:de\s+)?[A-Za-zÀ-ÿ.]+\s+(?:de\s+)?\d{4}/);
+    if(full)return full[0];
+    const shortStart=text.match(/\d{1,2}\s+(?:de\s+)?[A-Za-zÀ-ÿ.]+\s+(?:a|A|até|-)\s+\d{1,2}\s+(?:de\s+)?[A-Za-zÀ-ÿ.]+\s+(?:de\s+)?\d{4}/);
+    if(shortStart)return shortStart[0];
+    const periodo=text.match(/Per[ií]odo\s*\d+\s*[•\-–:]\s*(.+)$/i);
+    return periodo?plain(periodo[1]):'';
   }
-  function dateFromCells(cells){const text=cells.map(plain).filter(Boolean).join(' ').replace(/\s+/g,' ');const match=text.match(/\d{1,2}\s+[A-Za-zÀ-ÿ.]+\s+\d{4}\s+(?:a|A)\s+\d{1,2}\s+(?:de\s+)?[A-Za-zÀ-ÿ.]+\s+\d{4}/);return match?match[0]:'';}
-  function parseGroupWeeks(csv,source,month){
-    const rows=parseCsv(csv),top=rows[0]||[],layout=source.layout||{},width=Number(layout.width)||6,starts=[];
-    if(layout.spp){for(let start=1;start<top.length;start+=width){const label=dateFromCells(top.slice(start,start+width));if(label)starts.push({start,label});}}
-    else top.forEach((cell,start)=>{const label=dateFromCells([cell]);if(label)starts.push({start,label});});
-    if(!starts.length)throw new Error(`A estrutura da fonte ${source.name} mudou: as datas semanais não foram encontradas.`);
-    const tokens=MONTH_TOKENS[month]||[];
-    return starts.map(({start,label},weekIndex)=>{const headerRow=rows[1]||[],hasHeader=normalizeText(headerRow[start+Number(layout.nick||1)])==='nick',from=hasHeader?2:1;const entries=rows.slice(from).flatMap(row=>{const nick=plain(row[start+Number(layout.nick||1)]),status=plain(row[start+Number(layout.status||2)]),motivo=plain(row[start+Number(layout.motive||3)]);if(!nick||normalizeText(nick)==='nick'||!status)return[];return[{nick,status,motivo,totalValue:normalizeText(status).includes('destaque')?1:0}];});return{id:`${month}-${weekIndex}-${slug(label)}`,label,month,entries};}).filter(week=>week.entries.length>0&&(!tokens.length||tokens.some(token=>new RegExp(`\\b${token}\\b`,'i').test(normalizeText(week.label)))));
-  }
-  function candidatesFromWeek(week,source){
-    const eligible=week.entries.filter(entry=>!normalizeText(entry.status).includes('caso especial'));
-    const positiveStatus=entry=>/^(regular|excelente|otimo|destaque|melhor)\b/.test(normalizeText(entry.status));
-    const negativeStatus=entry=>/^(irregular|negativ|reprov)/.test(normalizeText(entry.status));
-    const statusBased=source.kind==='groupweekly'||source.kind==='paste';
-    const passed=statusBased?eligible.filter(entry=>positiveStatus(entry)||(!negativeStatus(entry)&&plain(entry.total)&&entry.totalValue>=Number(source.threshold||1))):eligible.filter(entry=>entry.totalValue>=Number(source.threshold||1));
-    const failed=statusBased?eligible.filter(entry=>negativeStatus(entry)||(!positiveStatus(entry)&&plain(entry.total)&&entry.totalValue<Number(source.threshold||1))):eligible.filter(entry=>entry.totalValue<Number(source.threshold||1));
-    const base={sourceId:source.id,sourceName:source.name,periodId:week.id,periodLabel:week.label,category:'C'};const candidates=[];
-    passed.forEach(entry=>candidates.push({...base,nick:entry.nick,label:source.metaLabel,score:entry.totalValue,status:entry.status}));
-    failed.forEach(entry=>candidates.push({...base,nick:entry.nick,label:source.negativeLabel,score:entry.totalValue,status:entry.status}));
-    if(source.highlightLabel&&source.highlightCount){
-      const fixedCount={professores:2,coordenadores:1,graduadores:1}[source.id];
-      const chosen=fixedCount?week.entries.slice(0,fixedCount):selectHighlights(passed.map(e=>({...e,score:e.totalValue})),source.highlightCount);
-      chosen.forEach((entry,index)=>candidates.push({...base,nick:entry.nick,category:'B',label:source.highlightLabel,score:entry.totalValue,status:entry.status,highlight:true,reason:fixedCount?`${index+1}º na ordem da planilha`:'Destaque da fonte'}));
-    }
-    return candidates;
-  }
-  function parsePastedTable(text){return String(text||'').split(/\r?\n/).map(line=>line.split('\t').map(plain)).filter(row=>row.some(Boolean));}
-  function pastedBlocks(text){
-    const rows=parsePastedTable(text);
-    const h=rows.findIndex(row=>row.some(c=>/^(nick|nickname)$/.test(normalizeText(c))));
-    if(h<0)throw new Error('Copie também o cabeçalho NICK e STATUS.');
+
+  function findSheetBlocks(rows){
+    const h=rows.slice(0,30).findIndex(row=>{
+      const norm=row.map(normalizeText);
+      const hasNick=norm.some(c=>c==='nick'||c==='nickname');
+      const hasCol=norm.some(c=>c==='status'||c==='situacao'||c==='resultado'||c==='total'||c.includes('total (%)')||c==='pontos'||c==='pontuacao');
+      return hasNick&&hasCol;
+    });
+    if(h<0)return [];
     const starts=rows[h].flatMap((c,i)=>/^(nick|nickname)$/.test(normalizeText(c))?[i]:[]);
     return starts.map((start,i)=>{
       const end=starts[i+1]??rows[h].length;
       const header=rows[h].slice(start,end).map(normalizeText);
       let label='';
-      for(let r=0;r<h;r++)label=dateFromCells(rows[r].slice(start,end))||label;
-      return {label,start,header,rows:rows.slice(h+1).map(row=>row.slice(start,end))};
-    }).filter(block=>block.rows.some(row=>plain(row[0])&&normalizeText(row[0])!=='total'));
+      for(let r=h-1;r>=0;r--){
+        label=dateFromCells(rows[r].slice(start,end));
+        if(label)break;
+      }
+      return {label,start,end,header,rows:rows.slice(h+1).map(row=>row.slice(start,end))};
+    }).filter(block=>block.rows.some(row=>plain(row[0])&&!/^(total|nick|nickname)$/.test(normalizeText(row[0]))));
+  }
+
+  function entriesFromBlock(block,source){
+    const header=block.header;
+    const statusIndex=header.findIndex(c=>c==='status'||c==='situacao'||c==='resultado');
+    const cargoIndex=header.findIndex(c=>c==='cargo'||c==='funcao');
+    const totalIndex=header.findIndex(c=>c==='total'||c.includes('total (%)')||c==='%'||c==='pontos'||c==='pontuacao');
+    const motiveIndex=header.findIndex(c=>c==='motivo'||c==='observacao'||c==='obs');
+    if(statusIndex<0&&totalIndex<0)return [];
+    return block.rows.flatMap(row=>{
+      const nick=plain(row[0]);
+      const status=statusIndex>=0?plain(row[statusIndex]):'';
+      const cargo=cargoIndex>=0?plain(row[cargoIndex]):'';
+      const total=totalIndex>=0?plain(row[totalIndex]):'';
+      const motivo=motiveIndex>=0?plain(row[motiveIndex]):'';
+      if(!nick||/^(total|nick|nickname)$/.test(normalizeText(nick)))return [];
+      if(statusIndex>=0&&!status)return [];
+      if(statusIndex<0&&!total)return [];
+      if(source&&source.roleFilter&&cargoIndex>=0&&!normalizeText(cargo).includes(source.roleFilter))return [];
+      const totalValue=total?toNumber(total):(normalizeText(status).includes('destaque')?1:0);
+      return [{nick,status:status||'Sem classificação',cargo,total,totalValue,motivo}];
+    });
+  }
+
+  function parseSheetWeeks(csv,source,month){
+    const rows=parseCsv(csv);
+    const blocks=findSheetBlocks(rows);
+    if(!blocks.length)throw new Error(`A estrutura da fonte ${source.name} mudou: as colunas NICK e STATUS não foram encontradas.`);
+    const tokens=MONTH_TOKENS[month]||[];
+    const weeks=blocks.map((block,weekIndex)=>{
+      const label=block.label||`Semana ${weekIndex+1}`;
+      const entries=entriesFromBlock(block,source);
+      return {id:`${month}-${weekIndex}-${slug(label)}`,label,month,entries};
+    }).filter(week=>week.entries.length>0);
+    if(!tokens.length)return weeks;
+    const filtered=weeks.filter(week=>tokens.some(token=>new RegExp(`\\b${token}\\b`,'i').test(normalizeText(week.label))));
+    return filtered.length?filtered:weeks;
+  }
+
+  function parsePerformanceWeeks(csv,source,month){ return parseSheetWeeks(csv,source,month); }
+  function parseGroupWeeks(csv,source,month){ return parseSheetWeeks(csv,source,month); }
+
+  function candidatesFromWeek(week,source){
+    const eligible=week.entries.filter(entry=>!normalizeText(entry.status).includes('caso especial'));
+    const positiveStatus=entry=>/^(regular|excelente|otimo|destaque|melhor)\b/.test(normalizeText(entry.status));
+    const negativeStatus=entry=>/^(irregular|negativ|reprov)/.test(normalizeText(entry.status));
+    const statusBased=source.kind==='groupweekly'||source.kind==='paste'||source.kind==='weekly';
+    const passed=statusBased?eligible.filter(entry=>positiveStatus(entry)||(!negativeStatus(entry)&&plain(entry.total)&&entry.totalValue>=Number(source.threshold||1))):eligible.filter(entry=>entry.totalValue>=Number(source.threshold||1));
+    const failed=statusBased?eligible.filter(entry=>negativeStatus(entry)||(!positiveStatus(entry)&&plain(entry.total)&&entry.totalValue<Number(source.threshold||1))):eligible.filter(entry=>entry.totalValue<Number(source.threshold||1));
+    const base={sourceId:source.id,sourceName:source.name,periodId:week.label||week.id,periodLabel:week.label,category:'C'};const candidates=[];
+    passed.forEach(entry=>candidates.push({...base,nick:entry.nick,label:source.metaLabel,score:entry.totalValue,status:entry.status}));
+    failed.forEach(entry=>candidates.push({...base,nick:entry.nick,label:source.negativeLabel,score:entry.totalValue,status:entry.status}));
+    if(source.highlightLabel&&source.highlightCount){
+      const fixedCount={professores:2,coordenadores:1,graduadores:1}[source.id];
+      const chosen=fixedCount?eligible.slice(0,fixedCount):selectHighlights(passed.map(e=>({...e,score:e.totalValue})),source.highlightCount);
+      chosen.forEach((entry,index)=>candidates.push({...base,nick:entry.nick,category:'B',label:source.highlightLabel,score:entry.totalValue,status:entry.status,highlight:true,reason:fixedCount?`${index+1}º na ordem da planilha`:'Destaque da fonte'}));
+    }
+    return candidates;
+  }
+
+  function parsePastedTable(text){return String(text||'').split(/\r?\n/).map(line=>line.split('\t').map(plain)).filter(row=>row.some(Boolean));}
+  function pastedBlocks(text){
+    const rows=parsePastedTable(text);
+    const blocks=findSheetBlocks(rows);
+    if(!blocks.length)throw new Error('Copie também o cabeçalho NICK e STATUS.');
+    return blocks;
   }
   function parsePastedPerformance(text,source,periodId,blockIndex){
     const blocks=pastedBlocks(text);
     if(blocks.length>1&&blockIndex==null)throw new Error('Há vários períodos. Selecione o bloco que deseja processar.');
     const block=blocks[blockIndex??0];if(!block)throw new Error('Nenhum período preenchido foi encontrado.');
-    const header=block.header,statusIndex=header.findIndex(c=>c==='status'||c==='situacao'),cargoIndex=header.indexOf('cargo'),totalIndex=header.findIndex(c=>c==='total'||c.includes('total (%)')||c==='%'||c==='pontos'||c==='pontuacao');
+    const header=block.header,statusIndex=header.findIndex(c=>c==='status'||c==='situacao'||c==='resultado'),cargoIndex=header.findIndex(c=>c==='cargo'||c==='funcao');
     if(statusIndex<0)throw new Error('O bloco precisa conter NICK e STATUS.');
     if(source.roleFilter&&cargoIndex<0)throw new Error('Copie também a coluna CARGO.');
-    const entries=block.rows.flatMap(row=>{
-      const nick=plain(row[0]),status=plain(row[statusIndex]),cargo=plain(row[cargoIndex]),total=plain(row[totalIndex]);
-      if(!nick||!status||/^(total|nick|nickname)$/.test(normalizeText(nick)))return[];
-      if(source.roleFilter&&!normalizeText(cargo).includes(source.roleFilter))return[];
-      return [{nick,status,cargo,total,totalValue:toNumber(total)}];
-    });
+    const entries=entriesFromBlock(block,source);
     const period=block.label||plain(periodId);if(!period)throw new Error('Informe o período do desempenho.');
     return candidatesFromWeek({id:period,label:period,entries},{...source,kind:'paste'});
   }
+
   function verdictValue(value){const v=normalizeText(value);if(/aprov|favor|sim/.test(v))return 'approved';if(/reprov|contra|nao/.test(v))return 'rejected';return 'pending';}
-  function evaluateProposal(proposal,votes,leaderNicks){const valid=(votes||[]).filter(v=>normalizeText(v.status)!=='rascunho'&&(plain(v.proposalId)===plain(proposal.id)||Number(v.order)===Number(proposal.order)));const leader=valid.find(v=>(leaderNicks||new Set()).has(normalizeNick(v.nick)));if(leader)return verdictValue(leader.verdict||leader.vote||leader.voto);let yes=0,no=0;valid.forEach(v=>verdictValue(v.verdict||v.vote||v.voto)==='approved'?yes++:verdictValue(v.verdict||v.vote||v.voto)==='rejected'?no++:0);return yes===no?'pending':yes>no?'approved':'rejected';}
+  function evaluateProposal(proposal,votes,leaderNicks){const valid=(votes||[]).filter(v=>normalizeText(v.status)!=='rascunho'&&(plain(v.proposalId)===plain(proposal.id)||Number(v.order)===Number(proposal.order)));const leader=valid.find(v=>(leaderNicks||new Set()).has(normalizeNick(v.nick)));if(leader)return verdictValue(leader.verdict||leader.vote||votoValue(leader));let yes=0,no=0;valid.forEach(v=>verdictValue(v.verdict||v.vote||v.voto)==='approved'?yes++:verdictValue(v.verdict||v.vote||v.voto)==='rejected'?no++:0);return yes===no?'pending':yes>no?'approved':'rejected';}
+  function votoValue(v){return v.verdict||v.vote||v.voto;}
   function proposalLabel(type,group){const t=normalizeText(type);const suffix=group?' EM GRUPO INTERNO':' NA OUVIDORIA';if(t.includes('sugest'))return 'SUGESTÃO APROVADA'+suffix;if(t.includes('corre'))return 'CORREÇÃO APROVADA'+suffix;return 'PROJETO APROVADO'+suffix;}
   function categoryCode(value){const match=plain(value).match(/\[([A-D])\]/i);return match?match[1].toUpperCase():plain(value).toUpperCase();}
   function removePointType(item){return {...item,active:false};}
   function toSheetRow(entry,now){const row=[now,entry.responsible,entry.nicks,CATEGORY_NAMES[entry.category],'','','','',plain(entry.print)];row[4+'ABCD'.indexOf(entry.category)]=entry.label;return row;}
 
-  const api={pastedBlocks,normalizeNick,splitNicks,selectHighlights,duplicateKey,markDuplicates,groupSelected,parseCsv,parsePerformanceRows,parsePerformanceWeeks,parseGroupWeeks,parsePastedPerformance,candidatesFromWeek,evaluateProposal,proposalLabel,removePointType,toSheetRow,categoryCode,POINT_TYPES,SOURCES,CATEGORY_NAMES};
+  const api={findSheetBlocks,pastedBlocks,normalizeNick,splitNicks,selectHighlights,duplicateKey,markDuplicates,groupSelected,parseCsv,parsePerformanceRows,parsePerformanceWeeks,parseGroupWeeks,parsePastedPerformance,candidatesFromWeek,evaluateProposal,proposalLabel,removePointType,toSheetRow,categoryCode,POINT_TYPES,SOURCES,CATEGORY_NAMES};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root.document) return;
 
@@ -261,7 +305,7 @@
                   </div>
                   <ol class="pi-flow-list">
                     <li><b>01</b><span><strong>Escolha a lista</strong><small>Clique em um card acima ou alterne a fonte na aba Gerar.</small></span></li>
-                    <li><b>02</b><span><strong>Cole ou carregue</strong><small>Cole a tabela com cabeçalhos ou puxe o lote de propostas.</small></span></li>
+                    <li><b>02</b><span><strong>CSV ou colagem</strong><small>Puxe os períodos direto da planilha ou cole a tabela copiada.</small></span></li>
                     <li><b>03</b><span><strong>Confira duplicidades</strong><small>Cruzamento automático com o histórico e a planilha atual.</small></span></li>
                     <li><b>04</b><span><strong>Envie à planilha</strong><small>Os itens selecionados são agrupados e gravados com recibo.</small></span></li>
                   </ol>
@@ -274,7 +318,7 @@
                 <div>
                   <p class="pi-eyebrow">IMPORTAÇÃO &amp; CONFERÊNCIA</p>
                   <h1>Gerar lançamentos</h1>
-                  <p>Cole os dados da lista selecionada ou carregue propostas aprovadas para validar antes do envio.</p>
+                  <p>Selecione o período direto do CSV da planilha ou cole a tabela para validar antes do envio.</p>
                 </div>
                 <div id="pi-active-source-chip" class="pi-hero-chip">
                   <span class="pi-chip-icon"><i class="fa-solid fa-award"></i></span>
@@ -296,12 +340,24 @@
                     <div class="pi-panel-title-wrap"><span class="pi-step-badge">01</span><h2>Origem</h2></div>
                   </div>
                   <label>Lista<select id="pi-source"></select></label>
+
+                  <div id="pi-csv-fields" hidden>
+                    <label>Período da planilha (CSV)
+                      <div class="pi-inline-select-row">
+                        <select id="pi-csv-week"></select>
+                        <button id="pi-reload-csv" class="pi-quiet" type="button" title="Recarregar períodos do CSV" aria-label="Recarregar períodos do CSV"><i class="fa-solid fa-rotate"></i></button>
+                      </div>
+                    </label>
+                    <p id="pi-csv-hint" class="pi-help" style="margin:0 0 12px"></p>
+                  </div>
+
                   <div id="pi-paste-fields">
                     <label id="pi-block-label" hidden>Período identificado<select id="pi-block"></select></label>
-                    <label>Período do desempenho<input id="pi-period-text" type="text" placeholder="Ex.: 04 OUT 2026 A 10 OUT 2026"></label>
+                    <label>Período do desempenho<input id="pi-period-text" type="text" placeholder="Ex.: 29 Nov. 2026 a 05 Dez. 2026"></label>
                     <label>Cole o desempenho<textarea id="pi-performance-paste" rows="10" placeholder="Copie a tabela incluindo os cabeçalhos NICK, STATUS e, quando existir, CARGO e TOTAL."></textarea></label>
-                    <p class="pi-help">Cole os cabeçalhos e todas as linhas na ordem original. Professores: os dois primeiros são destaque. Coordenadores e graduadores: o primeiro.</p>
+                    <p class="pi-help" style="margin:0 0 12px">Cole os cabeçalhos e todas as linhas na ordem original. Professores: os dois primeiros são destaque. Coordenadores e graduadores: o primeiro.</p>
                   </div>
+
                   <div id="pi-proposal-mode" hidden>
                     <label>Lote de propostas
                       <select id="pi-proposal-mode-select">
@@ -310,7 +366,9 @@
                       </select>
                     </label>
                   </div>
+
                   <button id="pi-generate" class="pi-primary" type="button"><i class="fa-solid fa-bolt"></i> Gerar prévia</button>
+                  <button id="pi-toggle-input-mode" class="pi-quiet" type="button" style="width:100%;margin-top:8px" hidden>Colar tabela manualmente</button>
                   <p class="pi-help">A Central não calcula pontos: envia o rótulo exato e a própria planilha faz a conversão.</p>
                 </aside>
 
@@ -388,7 +446,7 @@
                 <div>
                   <p class="pi-eyebrow">ADMINISTRAÇÃO</p>
                   <h1>Configurações da Central</h1>
-                  <p>Gerencie os rótulos aceitos pela planilha e credenciais do Apps Script.</p>
+                  <p>Gerencie os rótulos aceitos pela planilha, credenciais do Apps Script e links CSV das fontes.</p>
                 </div>
               </div>
               <div class="pi-settings-grid">
@@ -412,9 +470,9 @@
                   </form>
                 </div>
 
-                <div class="pi-panel">
-                  <div class="pi-panel-header"><div class="pi-panel-title-wrap"><span class="pi-step-badge"><i class="fa-solid fa-database"></i></span><h2>Fontes</h2></div></div>
-                  <p class="pi-help" style="margin:0 0 14px">As fontes oficiais já vêm cadastradas.</p>
+                <div class="pi-panel pi-span-2">
+                  <div class="pi-panel-header"><div class="pi-panel-title-wrap"><span class="pi-step-badge"><i class="fa-solid fa-database"></i></span><h2>Planilhas das fontes (CSV)</h2></div></div>
+                  <p class="pi-help" style="margin:0 0 14px">Cole o link ou ID da planilha pública de cada lista para puxar os períodos automaticamente via CSV.</p>
                   <div id="pi-sources" class="pi-list"></div>
                 </div>
               </div>
@@ -431,7 +489,7 @@
   async function loadDependencies(){if(root.firebase)return;await loadScript('https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js');await loadScript('https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js');await loadScript('https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js');}
 
   const defaultTypes=()=>POINT_TYPES.map(([category,label])=>({id:`${category.toLowerCase()}-${slug(label)}`,category,label,active:true}));
-  const S={db:null,user:'Responsável',profile:null,types:defaultTypes(),sources:[...SOURCES],candidates:[],history:[],sheetRows:[],loadedWeeks:[],loadedSource:'',config:{},busy:false};
+  const S={db:null,user:'Responsável',profile:null,types:defaultTypes(),sources:[...SOURCES],candidates:[],history:[],sheetRows:[],loadedWeeks:[],loadedSource:'',forcePaste:false,config:{},busy:false};
   const $=id=>document.getElementById(id); const esc=v=>plain(v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
   function readLocalJson(key,fallback){try{const raw=localStorage.getItem(key);return raw?JSON.parse(raw):fallback;}catch{return fallback;}}
@@ -492,7 +550,9 @@
         ? `${pending} ${pending===1?'item na prévia':'itens na prévia'}`
         : latest
           ? `Último envio${lastDate?' · '+lastDate:''}`
-          : 'Aguardando dados';
+          : src.sheetId
+            ? 'Planilha CSV vinculada'
+            : 'Aguardando dados';
       return `<button class="pi-summary-card ${stateClass}" type="button" data-open-source="${esc(src.id)}">
         <div class="pi-tile-top">
           <span class="pi-tile-icon">${sourceEmblemHtml(src)}</span>
@@ -568,9 +628,10 @@
 
   async function loadConfig(){
     const localCfg=readLocalJson('pi-config',{});
+    const localSheets=readLocalJson('pi-source-sheets',{});
     S.config={...localCfg};
     S.types=defaultTypes();
-    S.sources=[...SOURCES];
+    S.sources=SOURCES.map(s=>({...s,sheetId:plain(localSheets[s.id]||s.sheetId)}));
     try{
       const rootRef=S.db.doc(CONFIG_PATH);
       const [rootSnap,types,sources]=await Promise.all([rootRef.get(),rootRef.collection('tipos').get(),rootRef.collection('fontes').get()]);
@@ -578,30 +639,100 @@
       if(!types.empty)S.types=types.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.category.localeCompare(b.category)||a.label.localeCompare(b.label));
       if(!sources.empty){
         const sourceMap=new Map(sources.docs.map(d=>[d.id,{id:d.id,...d.data()}]));
-        S.sources=SOURCES.map(seedSource=>{const stored=sourceMap.get(seedSource.id);return stored?{...seedSource,...stored,icon:stored.icon||seedSource.icon,faIcon:stored.faIcon||seedSource.faIcon,subtitle:stored.subtitle||seedSource.subtitle}:seedSource;}).filter(x=>x.active!==false);
+        S.sources=SOURCES.map(seedSource=>{
+          const stored=sourceMap.get(seedSource.id);
+          const sheetId=plain(localSheets[seedSource.id]||(stored&&stored.sheetId)||seedSource.sheetId);
+          return stored?{...seedSource,...stored,sheetId,icon:stored.icon||seedSource.icon,faIcon:stored.faIcon||seedSource.faIcon,subtitle:stored.subtitle||seedSource.subtitle}:{...seedSource,sheetId};
+        }).filter(x=>x.active!==false);
       }
     }catch{}
     renderConfig();
   }
   async function audit(action,target,before,after){try{return await S.db.doc(CONFIG_PATH).collection('auditoria').add({action,target,before:before||null,after:after||null,author:S.user,createdAt:firebase.firestore.FieldValue.serverTimestamp()});}catch{return null;}}
   function renderConfig(){
+    const prevSource=$('pi-source')?$('pi-source').value:'';
     $('pi-source').innerHTML=S.sources.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+    if(prevSource&&S.sources.some(x=>x.id===prevSource))$('pi-source').value=prevSource;
     $('pi-types').innerHTML=S.types.map(x=>`<div class="pi-list-row"><div class="pi-list-row-lead"><div><strong>${esc(x.label)}</strong><small>Categoria ${x.category} · ${x.active===false?'Inativo':'Ativo'}</small></div></div><div class="pi-row-actions"><button class="pi-quiet" type="button" data-edit-type="${esc(x.id)}">Editar</button><button class="pi-quiet" type="button" data-toggle-type="${esc(x.id)}">${x.active===false?'Ativar':'Desativar'}</button></div></div>`).join('');
-    $('pi-sources').innerHTML=S.sources.map(x=>`<div class="pi-list-row"><div class="pi-list-row-lead"><span class="pi-list-emblem">${sourceEmblemHtml(x)}</span><div><strong>${esc(x.name)}</strong><small>${esc(x.subtitle||x.kind)}${x.sheetId?' · '+esc(x.sheetId):''}</small></div></div></div>`).join('');
+    $('pi-sources').innerHTML=S.sources.filter(x=>x.kind!=='proposals').map(x=>`<div class="pi-list-row pi-source-config-row"><div class="pi-list-row-lead"><span class="pi-list-emblem">${sourceEmblemHtml(x)}</span><div><strong>${esc(x.name)}</strong><small>${esc(x.subtitle||x.kind)}</small></div></div><div class="pi-source-sheet-form"><input type="text" data-sheet-input="${esc(x.id)}" value="${esc(x.sheetId||'')}" placeholder="Cole o link ou ID da planilha"><button class="pi-quiet" type="button" data-save-sheet="${esc(x.id)}">Salvar</button></div></div>`).join('');
     $('pi-endpoint').value=plain(S.config.endpoint)||DEFAULT_ENDPOINT; $('pi-access-key').value=plain(S.config.accessKey); fillManualLabels(); updateActiveSourceChip(); renderOverview();
   }
   function fillManualLabels(){const category=$('pi-manual-category').value;$('pi-manual-label').innerHTML=S.types.filter(x=>x.active!==false&&x.category===category).map(x=>`<option value="${esc(x.label)}">${esc(x.label)}</option>`).join('');}
   function csvUrl(source){return `https://docs.google.com/spreadsheets/d/${encodeURIComponent(source.sheetId)}/gviz/tq?tqx=out:csv&gid=${encodeURIComponent(source.gid||0)}&_=${Date.now()}`;}
   function monthCandidates(){const result=[];const date=new Date();for(let offset=0;offset<12;offset++){const value=new Date(date.getFullYear(),date.getMonth()-offset,1);result.push({month:MONTHS[value.getMonth()],year:value.getFullYear()});}return result;}
   async function loadWeeklySource(source){
+    const sheetId=extractSheetId(source&&source.sheetId);
+    if(!sheetId)return [];
+    const collected=[];
+    let checkedMonths=0;
     for(const period of monthCandidates()){
-      const url=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(source.sheetId)}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(period.month)}&_=${Date.now()}`;
-      const response=await fetch(url);if(!response.ok)continue;
-      try{const csv=await response.text(),weeks=source.kind==='groupweekly'?parseGroupWeeks(csv,source,period.month):parsePerformanceWeeks(csv,source,period.month);if(weeks.length)return weeks.map(week=>({...week,year:period.year}));}catch(error){if(offsetIsCurrentStructureError(error))console.warn(error.message);}
+      if(checkedMonths>=2&&collected.length)break;
+      const url=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(period.month)}&_=${Date.now()}`;
+      try{
+        const response=await fetch(url);
+        if(!response.ok)continue;
+        const csv=await response.text();
+        if(/^\s*<!doctype html/i.test(csv))continue;
+        const weeks=parseSheetWeeks(csv,source,period.month);
+        if(weeks.length){
+          collected.push(...weeks.map(week=>({...week,year:period.year})));
+          checkedMonths++;
+        }
+      }catch(error){
+        if(offsetIsCurrentStructureError(error))console.warn(error.message);
+      }
     }
-    return[];
+    return collected;
   }
   function offsetIsCurrentStructureError(error){return /estrutura da fonte/i.test(String(error&&error.message));}
+
+  async function syncSourceMode(forceRefresh=false){
+    const source=S.sources.find(x=>x.id===$('pi-source').value);
+    if(!source)return;
+    updateActiveSourceChip();
+    const isProposals=source.kind==='proposals';
+    const hasSheet=!isProposals&&Boolean(extractSheetId(source.sheetId));
+    const useCsv=hasSheet&&!S.forcePaste;
+
+    $('pi-proposal-mode').hidden=!isProposals;
+    $('pi-csv-fields').hidden=!useCsv;
+    $('pi-paste-fields').hidden=isProposals||useCsv;
+
+    const toggleBtn=$('pi-toggle-input-mode');
+    if(toggleBtn){
+      toggleBtn.hidden=!hasSheet;
+      toggleBtn.textContent=useCsv?'Colar tabela manualmente':'Usar planilha CSV vinculada';
+    }
+
+    if(!useCsv)return;
+
+    const weekSelect=$('pi-csv-week');
+    const hint=$('pi-csv-hint');
+    if(!forceRefresh&&S.loadedSource===source.id&&S.loadedWeeks.length){
+      weekSelect.innerHTML=S.loadedWeeks.map((w,i)=>`<option value="${i}">${esc(w.month)} · ${esc(w.label)} (${w.entries.length})</option>`).join('');
+      if(hint)hint.textContent=`${S.loadedWeeks.length} período(s) lido(s) diretamente do CSV.`;
+      return;
+    }
+
+    weekSelect.innerHTML='<option value="">Carregando períodos...</option>';
+    weekSelect.disabled=true;
+    if(hint)hint.textContent='Lendo abas mensais da planilha...';
+    try{
+      const weeks=await loadWeeklySource(source);
+      S.loadedSource=source.id;
+      S.loadedWeeks=weeks;
+      if(!weeks.length){
+        weekSelect.innerHTML='<option value="">Nenhum período encontrado</option>';
+        if(hint)hint.textContent='Não foi possível ler períodos desta planilha. Verifique se ela está pública ou cole manualmente.';
+      }else{
+        weekSelect.innerHTML=weeks.map((w,i)=>`<option value="${i}">${esc(w.month)} · ${esc(w.label)} (${w.entries.length})</option>`).join('');
+        if(hint)hint.textContent=`${weeks.length} período(s) encontrado(s) no CSV.`;
+      }
+    }finally{
+      weekSelect.disabled=false;
+    }
+  }
+
   async function loadProposals(mode){
     const proposalRoot=S.db.collection('nexus_config').doc('Propostas');
     const usersSnap=await S.db.collection('users').get();
@@ -633,7 +764,38 @@
       throw new Error('Não foi possível verificar duplicidades na planilha. Confira a integração e tente novamente.');
     }
   }
-  async function generate(){const source=S.sources.find(x=>x.id===$('pi-source').value);if(!source)return;setBusy(true);try{let candidates=[];if(source.kind==='proposals')candidates=await loadProposals($('pi-proposal-mode-select').value);else{const pasted=$('pi-performance-paste').value,period=plain($('pi-period-text').value);const choice=$('pi-block').value;candidates=parsePastedPerformance(pasted,source,period,choice===''?undefined:Number(choice));}S.sheetRows=await loadSheetRows();candidates=markDuplicates(candidates,S.history,S.sheetRows);S.candidates=candidates;renderPreview();if(!candidates.length)alertUser('Nenhum lançamento pontuável foi identificado. Casos especiais e cargos diferentes da lista são ignorados.');else alertUser(`${candidates.length} lançamentos encontrados para conferência.`,'success');}catch(error){alertUser(error.message||'Não foi possível interpretar o conteúdo colado.','error');}finally{setBusy(false);}}
+  async function generate(){
+    const source=S.sources.find(x=>x.id===$('pi-source').value);
+    if(!source)return;
+    setBusy(true);
+    try{
+      let candidates=[];
+      const hasSheet=source.kind!=='proposals'&&Boolean(extractSheetId(source.sheetId));
+      const useCsv=hasSheet&&!S.forcePaste;
+      if(source.kind==='proposals'){
+        candidates=await loadProposals($('pi-proposal-mode-select').value);
+      }else if(useCsv){
+        const idx=$('pi-csv-week').value;
+        const week=idx!==''?S.loadedWeeks[Number(idx)]:null;
+        if(!week)throw new Error('Selecione um período válido carregado do CSV.');
+        candidates=candidatesFromWeek(week,source);
+      }else{
+        const pasted=$('pi-performance-paste').value,period=plain($('pi-period-text').value);
+        const choice=$('pi-block').value;
+        candidates=parsePastedPerformance(pasted,source,period,choice===''?undefined:Number(choice));
+      }
+      S.sheetRows=await loadSheetRows();
+      candidates=markDuplicates(candidates,S.history,S.sheetRows);
+      S.candidates=candidates;
+      renderPreview();
+      if(!candidates.length)alertUser('Nenhum lançamento pontuável foi identificado. Casos especiais e cargos diferentes da lista são ignorados.');
+      else alertUser(`${candidates.length} lançamentos encontrados para conferência.`,'success');
+    }catch(error){
+      alertUser(error.message||'Não foi possível interpretar os dados da fonte.','error');
+    }finally{
+      setBusy(false);
+    }
+  }
   function renderPreview(){const target=$('pi-preview'),empty=$('pi-preview-empty'),bar=$('pi-submit-bar');empty.style.display=S.candidates.length?'none':'flex';target.innerHTML=S.candidates.map((x,i)=>`<label class="pi-candidate ${x.duplicate?'duplicate':''} ${x.highlight?'pi-highlight':''}"><input type="checkbox" data-candidate="${i}" ${x.selected?'checked':''}><div><strong>${esc(x.nick)}</strong><small>${esc(x.label)} · ${esc(x.sourceName||x.sourceId)} · ${esc(x.periodId)}</small>${x.highlight?`<small class="pi-highlight-reason">${esc(x.reason||'Destaque')} · Total: ${esc(x.score)} · ${esc(x.status)}</small>`:''}${x.duplicate?`<small>Já encontrado${x.duplicate==='exact'?' neste mesmo período e fonte':' na planilha atual'}.</small>`:''}</div><span class="pi-badge ${x.duplicate?'duplicate':'new'}">${x.duplicate?'Duplicado':'Novo'}</span></label>`).join('');bar.hidden=!S.candidates.length;filterPreview();updateCounts();}
   function filterPreview(){const query=normalizeText($('pi-search').value);document.querySelectorAll('#pi-preview .pi-candidate').forEach(row=>row.hidden=!normalizeText(row.textContent).includes(query));}
   function detectBlocks(){
@@ -714,10 +876,8 @@
   }
   function openSource(sourceId){
     const select=$('pi-source');
-    if(select){select.value=sourceId;select.dispatchEvent(new Event('change'));}
+    if(select){select.value=sourceId;S.forcePaste=false;syncSourceMode(false);}
     showView('generate');
-    const target=sourceId==='propostas'?$('pi-proposal-mode-select'):$('pi-performance-paste');
-    if(target)setTimeout(()=>target.focus(),80);
   }
   function bind(){
     $('pi-menu-toggle').onclick=()=>toggleDrawer(!$('pi-sidebar').classList.contains('open'));
@@ -730,7 +890,9 @@
     $('pi-search').addEventListener('input',filterPreview);
     $('pi-block').onchange=()=>{const b=pastedBlocks($('pi-performance-paste').value)[$('pi-block').value];$('pi-period-text').value=b?b.label:'';};
     document.querySelectorAll('[data-view]').forEach(btn=>btn.onclick=()=>showView(btn.dataset.view));
-    $('pi-source').onchange=()=>{const proposals=$('pi-source').value==='propostas';$('pi-proposal-mode').hidden=!proposals;$('pi-paste-fields').hidden=proposals;updateActiveSourceChip();};
+    $('pi-source').onchange=()=>{S.forcePaste=false;syncSourceMode(false);};
+    $('pi-reload-csv').onclick=()=>syncSourceMode(true);
+    $('pi-toggle-input-mode').onclick=()=>{S.forcePaste=!S.forcePaste;syncSourceMode(false);};
     $('pi-generate').onclick=generate;
     $('pi-preview').onchange=e=>{if(e.target.dataset.candidate!=null){S.candidates[Number(e.target.dataset.candidate)].selected=e.target.checked;updateCounts();}};
     $('pi-select-new').onclick=()=>{S.candidates.forEach(x=>x.selected=!x.duplicate);renderPreview();};
@@ -748,6 +910,22 @@
       try{await S.db.doc(CONFIG_PATH).set({...after,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});await audit('save-integration','root',before,{endpoint:after.endpoint});}catch{}
       renderConfig();
       alertUser('Integração salva.','success');
+    };
+    $('pi-sources').onclick=async e=>{
+      const id=e.target.dataset.saveSheet;
+      if(!id)return;
+      const input=document.querySelector(`[data-sheet-input="${id}"]`);
+      const sheetId=extractSheetId(input&&input.value);
+      const localSheets=readLocalJson('pi-source-sheets',{});
+      localSheets[id]=sheetId;
+      writeLocalJson('pi-source-sheets',localSheets);
+      const src=S.sources.find(x=>x.id===id);
+      if(src)src.sheetId=sheetId;
+      if(S.loadedSource===id){S.loadedSource='';S.loadedWeeks=[];}
+      try{await S.db.doc(CONFIG_PATH).collection('fontes').doc(id).set({sheetId,updatedBy:S.user,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});}catch{}
+      renderConfig();
+      syncSourceMode(true);
+      alertUser(`Planilha de ${src?src.name:id} salva.`,'success');
     };
     $('pi-type-form').onsubmit=async e=>{
       e.preventDefault();
@@ -780,7 +958,7 @@
       await Promise.all([loadConfig(),loadHistory()]);
       setSheetState('ready','Pronta');
       bind();
-      $('pi-source').dispatchEvent(new Event('change'));
+      syncSourceMode(false);
     }catch(error){
       setSheetState('error','Indisponível');
       alertUser(error.message||'Não foi possível abrir a Central.','error');
